@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>チューナー | ギター・ベース対応</title>
+<meta name="description" content="スマホのマイクで使える無料チューナー。ギター・ベース・ウクレレ・バイオリン対応、高精度/普通モード切替、基準ピッチA4調整可能。">
+<style>
+  :root{
+    --bg:#101418; --card:#1a2027; --card2:#222a33; --text:#f2f5f8; --muted:#9fb0bf;
+    --accent:#3ddc84; --warn:#ffb020; --bad:#ff5c5c; --line:#2e3944;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 20px);}
+  main{max-width:560px; margin:0 auto}
+  h1{font-size:20px; margin:16px 2px 4px}
+  .sub{color:var(--muted); font-size:13px; margin:0 2px 14px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:12px}
+  label{font-size:13px; color:var(--muted); display:block; margin-bottom:6px}
+  select,input[type=number]{width:100%; font-size:17px; padding:12px; border-radius:10px;
+    background:var(--card2); color:var(--text); border:1px solid var(--line)}
+  .row{display:flex; gap:10px} .row>*{flex:1}
+  .seg{display:flex; background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:4px; gap:4px}
+  .seg button{flex:1; padding:11px 4px; font-size:15px; border:0; border-radius:9px;
+    background:transparent; color:var(--muted); font-weight:600}
+  .seg button.on{background:var(--accent); color:#06250f}
+  #note{font-size:88px; font-weight:800; text-align:center; line-height:1.05; margin:6px 0 0}
+  #note small{font-size:34px; color:var(--muted); font-weight:600}
+  #status{text-align:center; font-size:17px; font-weight:700; min-height:24px}
+  #freq{text-align:center; color:var(--muted); font-size:15px; min-height:20px; font-variant-numeric:tabular-nums}
+  .meter{position:relative; height:54px; margin:14px 4px 2px}
+  .meter .track{position:absolute; left:0; right:0; top:22px; height:10px; border-radius:5px;
+    background:linear-gradient(90deg,var(--bad),var(--warn) 35%,var(--accent) 50%,var(--warn) 65%,var(--bad))}
+  .meter .center{position:absolute; left:50%; top:12px; width:2px; height:30px; background:#fff; transform:translateX(-1px)}
+  #needle{position:absolute; top:2px; left:50%; width:4px; height:48px; border-radius:2px; background:#fff;
+    transform:translateX(-2px); transition:left .07s linear; box-shadow:0 0 8px rgba(0,0,0,.6)}
+  .scale{display:flex; justify-content:space-between; color:var(--muted); font-size:12px; margin:0 2px}
+  #strings{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px}
+  #strings button{flex:1 1 13%; min-width:56px; padding:10px 2px; border-radius:12px; border:1px solid var(--line);
+    background:var(--card2); color:var(--text); font-size:15px; font-weight:700; line-height:1.35}
+  #strings button small{display:block; font-size:11px; color:var(--muted); font-weight:500}
+  #strings button.sel{border-color:var(--accent); background:#173626}
+  #strings button.near{outline:2px solid var(--warn)}
+  .bigbtn{width:100%; padding:16px; font-size:18px; font-weight:800; border:0; border-radius:14px;
+    background:var(--accent); color:#06250f}
+  .bigbtn.stop{background:var(--bad); color:#2b0505}
+  .ghost{width:100%; padding:12px; font-size:15px; font-weight:700; border-radius:12px;
+    background:var(--card2); color:var(--text); border:1px solid var(--line); margin-top:10px}
+  .a4row{display:flex; align-items:center; gap:8px}
+  .a4row button{width:52px; height:48px; font-size:22px; border-radius:10px; border:1px solid var(--line);
+    background:var(--card2); color:var(--text)}
+  .a4row input{text-align:center}
+  .chips{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+  .chips button{flex:1; padding:9px 2px; border-radius:999px; border:1px solid var(--line);
+    background:transparent; color:var(--muted); font-size:14px; min-width:64px}
+  .chips button.on{color:#06250f; background:var(--accent); border-color:var(--accent); font-weight:700}
+  .hint{color:var(--muted); font-size:12.5px; line-height:1.6; margin:10px 2px 0}
+  #err{color:var(--bad); font-size:14px; line-height:1.6; display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>🎸 チューナー</h1>
+  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。</p>
+
+  <section class="card">
+    <div id="note">--</div>
+    <div id="status">マイクを開始してください</div>
+    <div id="freq"></div>
+    <div class="meter"><div class="track"></div><div class="center"></div><div id="needle"></div></div>
+    <div class="scale"><span>-50¢ 低い</span><span>0</span><span>+50¢ 高い</span></div>
+    <p id="err"></p>
+    <button id="micBtn" class="bigbtn" style="margin-top:14px">🎤 マイク開始</button>
+  </section>
+
+  <section class="card">
+    <label>精度モード</label>
+    <div class="seg" id="modeSeg">
+      <button data-mode="precise" class="on">高精度<br><small>YIN・低音に強い</small></button>
+      <button data-mode="normal">普通<br><small>反応が速い</small></button>
+    </div>
+    <p class="hint">高精度はベースの低弦など低い音でも安定しますが、表示は少しゆっくりです。普通は反応が速い代わり、低音や倍音でブレることがあります。</p>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <div>
+        <label for="inst">楽器</label>
+        <select id="inst"></select>
+      </div>
+      <div>
+        <label for="tuning">チューニング</label>
+        <select id="tuning"></select>
+      </div>
+    </div>
+    <label style="margin-top:14px">弦（タップで固定、もう一度で自動判定に戻る）</label>
+    <div id="strings"></div>
+    <button id="refBtn" class="ghost">🔊 選択中の弦の基準音を鳴らす</button>
+  </section>
+
+  <section class="card">
+    <label for="a4">基準ピッチ A4（Hz）</label>
+    <div class="a4row">
+      <button id="a4minus" aria-label="下げる">−</button>
+      <input id="a4" type="number" min="415" max="466" step="0.1" value="440">
+      <button id="a4plus" aria-label="上げる">＋</button>
+    </div>
+    <div class="chips" id="a4chips">
+      <button data-a4="415.3">415.3 バロック</button>
+      <button data-a4="440" class="on">440</button>
+      <button data-a4="442">442</button>
+      <button data-a4="443">443</button>
+    </div>
+  </section>
+
+  <p class="hint">使い方：静かな場所で、弦を1本ずつはじいてください。針が中央（±5セント以内）で緑になれば合っています。マイク許可にはHTTPSでのアクセスが必要です。</p>
+</main>
+
+<script>
+"use strict";
+/* ---------- 音名・周波数 ---------- */
+const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const midiToFreq = (m, a4) => a4 * Math.pow(2, (m - 69) / 12);
+const freqToMidi = (f, a4) => 69 + 12 * Math.log2(f / a4);
+const midiName = m => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+
+/* ---------- 楽器プリセット（midi: 低い弦→高い弦） ---------- */
+const N = {C:0,"C#":1,D:2,"D#":3,E:4,F:5,"F#":6,G:7,"G#":8,A:9,"A#":10,B:11};
+const m = s => { const r = /^([A-G]#?)(-?\d)$/.exec(s); return N[r[1]] + (parseInt(r[2],10) + 1) * 12; };
+const T = (...names) => names.map(m);
+const INSTRUMENTS = [
+  { id:"chromatic", name:"クロマチック（全音）", tunings:[{name:"自動判定", notes:null}] },
+  { id:"guitar6", name:"ギター 6弦", tunings:[
+    {name:"レギュラー EADGBE", notes:T("E2","A2","D3","G3","B3","E4")},
+    {name:"半音下げ Eb Ab Db Gb Bb Eb", notes:T("D#2","G#2","C#3","F#3","A#3","D#4")},
+    {name:"全音下げ DGCFAD", notes:T("D2","G2","C3","F3","A3","D4")},
+    {name:"Drop D", notes:T("D2","A2","D3","G3","B3","E4")},
+    {name:"DADGAD", notes:T("D2","A2","D3","G3","A3","D4")},
+    {name:"オープンG", notes:T("D2","G2","D3","G3","B3","D4")},
+  ]},
+  { id:"guitar7", name:"ギター 7弦", tunings:[
+    {name:"レギュラー BEADGBE", notes:T("B1","E2","A2","D3","G3","B3","E4")},
+    {name:"半音下げ", notes:T("A#1","D#2","G#2","C#3","F#3","A#3","D#4")},
+    {name:"Drop A", notes:T("A1","E2","A2","D3","G3","B3","E4")},
+  ]},
+  { id:"guitar8", name:"ギター 8弦", tunings:[
+    {name:"レギュラー F#BEADGBE", notes:T("F#1","B1","E2","A2","D3","G3","B3","E4")},
+  ]},
+  { id:"bass4", name:"ベース 4弦", tunings:[
+    {name:"レギュラー EADG", notes:T("E1","A1","D2","G2")},
+    {name:"半音下げ Eb Ab Db Gb", notes:T("D#1","G#1","C#2","F#2")},
+    {name:"全音下げ DGCF", notes:T("D1","G1","C2","F2")},
+    {name:"Drop D", notes:T("D1","A1","D2","G2")},
+  ]},
+  { id:"bass5", name:"ベース 5弦", tunings:[
+    {name:"レギュラー BEADG", notes:T("B0","E1","A1","D2","G2")},
+    {name:"半音下げ", notes:T("A#0","D#1","G#1","C#2","F#2")},
+    {name:"ハイC CEADG", notes:T("C2","E1","A1","D2","G2")},
+  ]},
+  { id:"bass6", name:"ベース 6弦", tunings:[
+    {name:"レギュラー BEADGC", notes:T("B0","E1","A1","D2","G2","C3")},
+  ]},
+  { id:"ukulele", name:"ウクレレ 4弦", tunings:[
+    {name:"レギュラー GCEA", notes:T("G4","C4","E4","A4")},
+    {name:"Low-G", notes:T("G3","C4","E4","A4")},
+    {name:"バリトン DGBE", notes:T("D3","G3","B3","E4")},
+  ]},
+  { id:"violin", name:"バイオリン 4弦", tunings:[
+    {name:"レギュラー GDAE", notes:T("G3","D4","A4","E5")},
+  ]},
+  { id:"viola", name:"ビオラ／チェロ 4弦", tunings:[
+    {name:"ビオラ CGDA", notes:T("C3","G3","D4","A4")},
+    {name:"チェロ CGDA（1オクターブ下）", notes:T("C2","G2","D3","A3")},
+  ]},
+  { id:"mandolin", name:"マンドリン 8弦", tunings:[
+    {name:"レギュラー GGDDAAEE", notes:T("G3","G3","D4","D4","A4","A4","E5","E5")},
+  ]},
+  { id:"banjo", name:"バンジョー 5弦", tunings:[
+    {name:"オープンG gDGBD", notes:T("G4","D3","G3","B3","D4")},
+  ]},
+];
+
+/* ---------- ピッチ検出 ---------- */
+function rms(buf){ let s=0; for(let i=0;i<buf.length;i++) s+=buf[i]*buf[i]; return Math.sqrt(s/buf.length); }
+
+function parabolic(y0,y1,y2){
+  const d = y0 - 2*y1 + y2;
+  return d === 0 ? 0 : 0.5*(y0 - y2)/d;
+}
+
+/* 普通モード: 自己相関 */
+function detectNormal(buf, sr){
+  if (rms(buf) < 0.01) return null;
+  const minTau = Math.floor(sr/1200), maxTau = Math.min(buf.length-2, Math.ceil(sr/25));
+  let bestTau=-1, bestVal=0;
+  // 正規化自己相関（重なり区間のエネルギーで正規化し、低音でも小さいtauに偏らない）
+  const prefix = new Float64Array(buf.length+1);
+  for(let i=0;i<buf.length;i++) prefix[i+1]=prefix[i]+buf[i]*buf[i];
+  if (prefix[buf.length]===0) return null;
+  const corr = new Float32Array(maxTau+2);
+  for(let tau=minTau; tau<=maxTau; tau++){
+    let s=0; const lim=buf.length-tau;
+    for(let i=0;i<lim;i++) s+=buf[i]*buf[i+tau];
+    const denom = Math.sqrt(prefix[lim] * (prefix[buf.length]-prefix[tau]));
+    corr[tau]= denom===0 ? 0 : s/denom;
+    if (corr[tau]>bestVal){ bestVal=corr[tau]; bestTau=tau; }
+  }
+  if (bestTau<0 || bestVal<0.5) return null;
+  // 倍周期（オクターブ下）誤検出を避ける: 最初の強いピークを優先
+  for(let tau=minTau+1; tau<bestTau; tau++){
+    if (corr[tau]>corr[tau-1] && corr[tau]>=corr[tau+1] && corr[tau]>0.9*bestVal){ bestTau=tau; break; }
+  }
+  const shift = parabolic(corr[bestTau-1]||corr[bestTau], corr[bestTau], corr[bestTau+1]||corr[bestTau]);
+  return { freq: sr/(bestTau+shift), clarity: bestVal };
+}
+
+/* 高精度モード: YIN（2倍デシメーションして低音でも軽く） */
+function detectPrecise(input, sr){
+  if (rms(input) < 0.008) return null;
+  const half = Math.floor(input.length/2);
+  const buf = new Float32Array(half);
+  for(let i=0;i<half;i++) buf[i]=(input[2*i]+input[2*i+1])*0.5;
+  const s = sr/2;
+  const minTau = Math.max(2, Math.floor(s/1200));
+  const maxTau = Math.min(half-2, Math.ceil(s/25));
+  const W = Math.min(4096, half - maxTau);
+  if (W < 512) return null;
+  const d = new Float32Array(maxTau+2);
+  for(let tau=1; tau<=maxTau; tau++){
+    let sum=0;
+    for(let i=0;i<W;i++){ const diff=buf[i]-buf[i+tau]; sum+=diff*diff; }
+    d[tau]=sum;
+  }
+  // 累積平均正規化差分関数 CMNDF
+  const cmndf = new Float32Array(maxTau+2);
+  cmndf[0]=1; let running=0;
+  for(let tau=1; tau<=maxTau; tau++){
+    running+=d[tau];
+    cmndf[tau]= running===0 ? 1 : d[tau]*tau/running;
+  }
+  const THRESH=0.12;
+  let tau=-1;
+  for(let t=minTau; t<=maxTau; t++){
+    if (cmndf[t]<THRESH){
+      while(t+1<=maxTau && cmndf[t+1]<cmndf[t]) t++;
+      tau=t; break;
+    }
+  }
+  if (tau<0){
+    let best=Infinity;
+    for(let t=minTau;t<=maxTau;t++) if(cmndf[t]<best){best=cmndf[t];tau=t;}
+    if (best>0.25) return null;
+  }
+  const shift = parabolic(cmndf[tau-1], cmndf[tau], cmndf[tau+1] ?? cmndf[tau]);
+  return { freq: s/(tau+shift), clarity: 1-cmndf[tau] };
+}
+
+if (typeof module !== "undefined" && module.exports){
+  module.exports = { detectNormal, detectPrecise, midiToFreq, freqToMidi, midiName, INSTRUMENTS };
+}
+
+/* ---------- UI ---------- */
+if (typeof document !== "undefined"){
+const $ = id => document.getElementById(id);
+const state = {
+  mode: localStorage.getItem("tuner-mode") || "precise",
+  a4: parseFloat(localStorage.getItem("tuner-a4")) || 440,
+  inst: localStorage.getItem("tuner-inst") || "guitar6",
+  tuningIdx: 0, selectedString: -1, // -1 = 自動
+  running:false, ctx:null, stream:null, analyser:null, raf:0, history:[], lastSeen:0,
+};
+
+function currentTuning(){
+  const inst = INSTRUMENTS.find(i=>i.id===state.inst) || INSTRUMENTS[1];
+  return inst.tunings[Math.min(state.tuningIdx, inst.tunings.length-1)];
+}
+
+function buildInstruments(){
+  $("inst").innerHTML = INSTRUMENTS.map(i=>`<option value="${i.id}">${i.name}</option>`).join("");
+  $("inst").value = state.inst;
+  buildTunings();
+}
+function buildTunings(){
+  const inst = INSTRUMENTS.find(i=>i.id===state.inst) || INSTRUMENTS[1];
+  $("tuning").innerHTML = inst.tunings.map((t,i)=>`<option value="${i}">${t.name}</option>`).join("");
+  state.tuningIdx = 0; $("tuning").value = "0";
+  state.selectedString = -1;
+  buildStrings();
+}
+function buildStrings(){
+  const notes = currentTuning().notes;
+  const box = $("strings");
+  if (!notes){ box.innerHTML = `<p class="hint" style="margin:0">クロマチック：鳴らした音に一番近い音名を表示します。</p>`; return; }
+  // 表示は高い弦（1弦）→低い弦の順
+  box.innerHTML = notes.map((note,i)=>{
+    const num = notes.length - i;
+    return `<button data-i="${i}" class="${i===state.selectedString?"sel":""}">${midiName(note)}<small>${num}弦 ${midiToFreq(note,state.a4).toFixed(1)}Hz</small></button>`;
+  }).reverse().join("");
+  box.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    const i = parseInt(b.dataset.i,10);
+    state.selectedString = (state.selectedString===i) ? -1 : i;
+    buildStrings();
+  });
+}
+
+function setMode(mode){
+  state.mode = mode; localStorage.setItem("tuner-mode", mode);
+  document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on", b.dataset.mode===mode));
+  state.history = [];
+  if (state.analyser) state.analyser.fftSize = mode==="precise" ? 16384 : 8192;
+}
+function setA4(v){
+  state.a4 = Math.min(466, Math.max(415, Math.round(v*10)/10));
+  $("a4").value = state.a4;
+  localStorage.setItem("tuner-a4", state.a4);
+  document.querySelectorAll("#a4chips button").forEach(b=>
+    b.classList.toggle("on", Math.abs(parseFloat(b.dataset.a4)-state.a4)<0.05));
+  buildStrings();
+}
+
+async function startMic(){
+  $("err").style.display="none";
+  try{
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+    });
+  }catch(e){
+    $("err").textContent = "マイクを使えませんでした。ブラウザのマイク許可を確認してください。（HTTPSで開いている必要があります）";
+    $("err").style.display="block";
+    return;
+  }
+  state.ctx = state.ctx || new (window.AudioContext||window.webkitAudioContext)();
+  await state.ctx.resume();
+  const src = state.ctx.createMediaStreamSource(state.stream);
+  state.analyser = state.ctx.createAnalyser();
+  state.analyser.fftSize = state.mode==="precise" ? 16384 : 8192;
+  src.connect(state.analyser);
+  state.running = true; state.history=[];
+  $("micBtn").textContent="⏹ 停止"; $("micBtn").classList.add("stop");
+  $("status").textContent="弦をはじいてください";
+  if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(()=>{});
+  loop();
+}
+function stopMic(){
+  state.running=false; cancelAnimationFrame(state.raf);
+  if (state.stream) state.stream.getTracks().forEach(t=>t.stop());
+  $("micBtn").textContent="🎤 マイク開始"; $("micBtn").classList.remove("stop");
+  $("status").textContent="停止中"; $("note").innerHTML="--"; $("freq").textContent="";
+  $("needle").style.left="50%";
+}
+
+let frame=0;
+function loop(){
+  if (!state.running) return;
+  state.raf = requestAnimationFrame(loop);
+  // 高精度は重いので間引く（約15回/秒）、普通は毎フレーム寄り
+  frame++;
+  if (state.mode==="precise" && frame%4!==0) return;
+  if (state.mode==="normal" && frame%2!==0) return;
+  const buf = new Float32Array(state.analyser.fftSize);
+  state.analyser.getFloatTimeDomainData(buf);
+  const res = state.mode==="precise"
+    ? detectPrecise(buf, state.ctx.sampleRate)
+    : detectNormal(buf, state.ctx.sampleRate);
+  const now = performance.now();
+  if (!res || !(res.freq>20 && res.freq<2000)){
+    if (now - state.lastSeen > 1200){
+      $("status").textContent="音が聞こえません"; $("freq").textContent="";
+      document.querySelectorAll("#strings button").forEach(b=>b.classList.remove("near"));
+    }
+    return;
+  }
+  state.lastSeen = now;
+  // メディアン平滑化（高精度5点 / 普通3点）
+  state.history.push(res.freq);
+  const keep = state.mode==="precise" ? 5 : 3;
+  if (state.history.length>keep) state.history.shift();
+  const sorted=[...state.history].sort((a,b)=>a-b);
+  const freq = sorted[Math.floor(sorted.length/2)];
+  show(freq);
+}
+
+function show(freq){
+  const notes = currentTuning().notes;
+  let targetMidi, targetLabel="";
+  if (notes && state.selectedString>=0){
+    targetMidi = notes[state.selectedString];
+    targetLabel = `${notes.length-state.selectedString}弦 `;
+  } else if (notes){
+    // 一番近い弦（オクターブ違いも弦に寄せる）
+    let best=null;
+    notes.forEach((note,i)=>{
+      const cents = Math.abs(1200*Math.log2(freq/midiToFreq(note,state.a4)));
+      if (!best || cents<best.cents) best={note,i,cents};
+    });
+    targetMidi = best.note; targetLabel = `${notes.length-best.i}弦 `;
+    document.querySelectorAll("#strings button").forEach(b=>
+      b.classList.toggle("near", parseInt(b.dataset.i,10)===best.i));
+  } else {
+    targetMidi = Math.round(freqToMidi(freq,state.a4));
+  }
+  const targetFreq = midiToFreq(targetMidi, state.a4);
+  const cents = 1200*Math.log2(freq/targetFreq);
+  const name = midiName(targetMidi);
+  $("note").innerHTML = name.replace(/(-?\d+)$/, "<small>$1</small>");
+  const abs = Math.abs(cents);
+  const st = $("status");
+  if (abs<=5){ st.textContent=`✅ ${targetLabel}合っています`; st.style.color="var(--accent)"; }
+  else if (cents<0){ st.textContent=`${targetLabel}低い（締めて）`; st.style.color="var(--warn)"; }
+  else { st.textContent=`${targetLabel}高い（緩めて）`; st.style.color="var(--warn)"; }
+  $("freq").textContent =
+    `${freq.toFixed(state.mode==="precise"?2:1)} Hz / 目標 ${targetFreq.toFixed(2)} Hz / ${cents>=0?"+":""}${cents.toFixed(state.mode==="precise"?1:0)} セント`;
+  const clamped = Math.max(-50, Math.min(50, cents));
+  $("needle").style.left = `calc(${50+clamped}% )`;
+  $("needle").style.background = abs<=5 ? "var(--accent)" : "#fff";
+}
+
+/* 基準音 */
+let refOsc=null;
+$("refBtn").onclick = async ()=>{
+  const notes = currentTuning().notes;
+  const midi = notes ? notes[state.selectedString>=0?state.selectedString:0]
+                     : 69;
+  state.ctx = state.ctx || new (window.AudioContext||window.webkitAudioContext)();
+  await state.ctx.resume();
+  if (refOsc){ try{refOsc.stop()}catch(e){} refOsc=null; $("refBtn").textContent="🔊 選択中の弦の基準音を鳴らす"; return; }
+  const osc = state.ctx.createOscillator(), gain = state.ctx.createGain();
+  osc.type="triangle"; osc.frequency.value = midiToFreq(midi, state.a4);
+  gain.gain.setValueAtTime(0.0001, state.ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.25, state.ctx.currentTime+0.05);
+  gain.gain.exponentialRampToValueAtTime(0.0001, state.ctx.currentTime+2.5);
+  osc.connect(gain).connect(state.ctx.destination);
+  osc.start(); osc.stop(state.ctx.currentTime+2.6);
+  refOsc=osc; $("refBtn").textContent=`⏹ ${midiName(midi)} 基準音を止める`;
+  osc.onended=()=>{ refOsc=null; $("refBtn").textContent="🔊 選択中の弦の基準音を鳴らす"; };
+};
+
+$("micBtn").onclick = ()=> state.running ? stopMic() : startMic();
+document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+$("inst").onchange = e=>{ state.inst=e.target.value; localStorage.setItem("tuner-inst",state.inst); buildTunings(); };
+$("tuning").onchange = e=>{ state.tuningIdx=parseInt(e.target.value,10); state.selectedString=-1; buildStrings(); };
+$("a4").onchange = e=>setA4(parseFloat(e.target.value)||440);
+$("a4minus").onclick = ()=>setA4(state.a4-1);
+$("a4plus").onclick = ()=>setA4(state.a4+1);
+document.querySelectorAll("#a4chips button").forEach(b=>b.onclick=()=>setA4(parseFloat(b.dataset.a4)));
+
+buildInstruments();
+setMode(state.mode);
+setA4(state.a4);
+}
+</script>
+</body>
+</html>
