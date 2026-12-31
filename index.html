@@ -70,6 +70,8 @@
     <div id="note">--</div>
     <div id="status">マイクを開始してください</div>
     <div id="freq"></div>
+    <div style="height:8px;background:var(--card2);border-radius:4px;margin:10px 4px 0;overflow:hidden"><div id="level" style="height:100%;width:0%;background:var(--accent);transition:width .08s"></div></div>
+    <div class="scale"><span>入力レベル</span><span id="levelText"></span></div>
     <div class="meter"><div class="track"></div><div class="center"></div><div id="needle"></div></div>
     <div class="scale"><span>-50¢ 低い</span><span>0</span><span>+50¢ 高い</span></div>
     <p id="err"></p>
@@ -193,7 +195,7 @@ function parabolic(y0,y1,y2){
 
 /* 普通モード: 自己相関 */
 function detectNormal(buf, sr){
-  if (rms(buf) < 0.01) return null;
+  if (rms(buf) < 0.004) return null;
   const minTau = Math.floor(sr/1200), maxTau = Math.min(buf.length-2, Math.ceil(sr/25));
   let bestTau=-1, bestVal=0;
   // 正規化自己相関（重なり区間のエネルギーで正規化し、低音でも小さいtauに偏らない）
@@ -219,7 +221,7 @@ function detectNormal(buf, sr){
 
 /* 高精度モード: YIN（2倍デシメーションして低音でも軽く） */
 function detectPrecise(input, sr){
-  if (rms(input) < 0.008) return null;
+  if (rms(input) < 0.003) return null;
   const half = Math.floor(input.length/2);
   const buf = new Float32Array(half);
   for(let i=0;i<half;i++) buf[i]=(input[2*i]+input[2*i+1])*0.5;
@@ -325,7 +327,7 @@ async function startMic(){
   $("err").style.display="none";
   try{
     state.stream = await navigator.mediaDevices.getUserMedia({
-      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:true }
     });
   }catch(e){
     $("err").textContent = "マイクを使えませんでした。ブラウザのマイク許可を確認してください。（HTTPSで開いている必要があります）";
@@ -338,6 +340,8 @@ async function startMic(){
   state.analyser = state.ctx.createAnalyser();
   state.analyser.fftSize = state.mode==="precise" ? 16384 : 8192;
   src.connect(state.analyser);
+  const mute = state.ctx.createGain(); mute.gain.value = 0;
+  state.analyser.connect(mute); mute.connect(state.ctx.destination);
   state.running = true; state.history=[];
   $("micBtn").textContent="⏹ 停止"; $("micBtn").classList.add("stop");
   $("status").textContent="弦をはじいてください";
@@ -366,9 +370,15 @@ function loop(){
     ? detectPrecise(buf, state.ctx.sampleRate)
     : detectNormal(buf, state.ctx.sampleRate);
   const now = performance.now();
+  const level = rms(buf);
+  $("level").style.width = Math.min(100, level*400) + "%";
+  $("levelText").textContent = level < 0.003 ? "小さい" : level < 0.02 ? "弱い" : "OK";
   if (!res || !(res.freq>20 && res.freq<2000)){
     if (now - state.lastSeen > 1200){
-      $("status").textContent="音が聞こえません"; $("freq").textContent="";
+      $("status").textContent = level < 0.003
+        ? "音が小さいです。スマホを楽器に近づけて強めにはじいて"
+        : "音程を判定中… 1本だけ鳴らして";
+      $("freq").textContent="";
       document.querySelectorAll("#strings button").forEach(b=>b.classList.remove("near"));
     }
     return;
