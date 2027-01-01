@@ -115,7 +115,7 @@
 <body>
 <main>
   <h1>TUNER<span>.</span></h1>
-  <p class="sub">版：v11</p>
+  <p class="sub">版：v12</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -377,7 +377,7 @@ const $ = id => document.getElementById(id);
 const state = {
   mode: localStorage.getItem("tuner-mode") || "precise",
   sens: localStorage.getItem("tuner-sens") || "high",
-  poly: localStorage.getItem("tuner-poly")==="1", polySmooth:[],
+  poly: false, polySmooth:[],
   a4: parseFloat(localStorage.getItem("tuner-a4")) || 440,
   inst: localStorage.getItem("tuner-inst") || "guitar6",
   tuningIdx: 0, selectedString: -1, // -1 = 自動
