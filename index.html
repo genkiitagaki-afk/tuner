@@ -115,7 +115,7 @@
 <body>
 <main>
   <h1>TUNER<span>.</span></h1>
-  <p class="sub">版：v10</p>
+  <p class="sub">版：v11</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -348,7 +348,7 @@ function detectPoly(buf, sr, notes, a4){
   const targets = notes.map(mt=>midiToFreq(mt,a4));
   return targets.map((target,idx)=>{
     // 他の弦の基本波と重なる倍音は重みを下げる
-    const weights = [1, 0.6, 0.3].map((w,h)=>{
+    const weights = [1, 0.6, 0.35, 0.2].map((w,h)=>{
       const hf = target*(h+1);
       const overlap = targets.some((t,j)=>j!==idx && Math.abs(1200*Math.log2(hf/t))<40);
       return overlap ? w*0.25 : w;
@@ -356,11 +356,11 @@ function detectPoly(buf, sr, notes, a4){
     const scoreAt = cents=>{
       const f = target*Math.pow(2,cents/1200);
       let sc=0;
-      for (let h=0;h<3;h++) sc += weights[h]*goertzelAmp(x,sr,f*(h+1));
+      for (let h=0;h<4;h++) sc += weights[h]*goertzelAmp(x,sr,f*(h+1));
       return sc;
     };
     let bestC=0, bestS=-1;
-    for (let c=-50;c<=50;c+=10){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
+    for (let c=-70;c<=70;c+=10){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
     for (let c=bestC-10;c<=bestC+10;c+=2){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
     const f = target*Math.pow(2,bestC/1200);
     return { cents:bestC, amp:goertzelAmp(x,sr,f), score:bestS };
@@ -561,11 +561,12 @@ function loop(){
 
 function showPoly(results){
   let okCount=0, heard=0;
-  const maxAmp = Math.max(...results.map(r=>r.amp));
+  const strength = r=>Math.max(r.amp, r.score*0.55);
+  const maxAmp = Math.max(...results.map(strength));
   results.forEach((r,i)=>{
     const cell = $("poly"+i); if (!cell) return;
     // 他弦の倍音だけ拾った弦を弱い扱いにする
-    const weak = r.amp < Math.max(0.003, maxAmp*0.3);
+    const weak = strength(r) < Math.max(0.0015, maxAmp*0.14);
     if (!weak){
       heard++;
       const prev = state.polySmooth[i];
@@ -576,7 +577,7 @@ function showPoly(results){
     cell.className = "polycell" + (weak||cents===null ? " weak" : Math.abs(cents)<=5 ? " ok" : " off");
     if (!weak && cents!==null && Math.abs(cents)<=5) okCount++;
     cell.querySelector(".pc").textContent =
-      (weak||cents===null) ? "--" : (cents>=0?"+":"") + Math.round(cents) + "¢";
+      cents===null ? "--" : (cents>=0?"+":"") + Math.round(cents) + "¢";
     cell.querySelector(".pmark").style.left =
       (50 + Math.max(-50,Math.min(50,cents||0))) + "%";
   });
