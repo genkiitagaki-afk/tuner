@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#101418">
+<meta name="theme-color" content="#16171a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>チューナー | ギター・ベース対応</title>
 <meta name="description" content="スマホのマイクで使える無料チューナー。ギター・ベース・ウクレレ・バイオリン対応、高精度/普通モード切替、基準ピッチA4調整可能。">
 <style>
@@ -109,13 +113,16 @@
   .polycell.weak{opacity:.42}
   #note.intune{color:var(--green);text-shadow:0 0 26px rgba(62,207,122,.35)}
   .polycell.ok{box-shadow:0 4px 10px rgba(0,0,0,.3),0 0 14px rgba(62,207,122,.16)}
+  #beats i{width:11px;height:11px;border-radius:50%;background:#26272c;box-shadow:inset 0 1px 2px rgba(0,0,0,.7)}
+  #beats i.on{background:var(--accent);box-shadow:0 0 10px rgba(245,158,76,.8)}
+  #beats i.on.first{background:var(--green);box-shadow:0 0 10px rgba(62,207,122,.85)}
   #err{color:var(--bad); font-size:14px; line-height:1.6; display:none}
 </style>
 </head>
 <body>
 <main>
   <h1>TUNER<span>.</span></h1>
-  <p class="sub">版：v12</p>
+  <p class="sub">版：v13</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -126,6 +133,7 @@
     <div id="diag" class="scale" style="margin-top:4px"><span>状態</span><span id="diagText">未開始</span></div>
     <div class="meter"><div class="track"></div><div class="center"></div><div id="needle"></div></div>
     <div class="scale"><span>-50¢ 低い</span><span>0</span><span>+50¢ 高い</span></div>
+    <canvas id="strobe" width="640" height="44" style="display:none;width:100%;height:44px;margin-top:10px;border-radius:10px;border:1px solid var(--line);background:#141518"></canvas>
     <p id="err"></p>
     <button id="micBtn" class="bigbtn" style="margin-top:14px">マイク開始</button>
   </section>
@@ -148,6 +156,23 @@
       <button data-mode="normal">普通</button>
     </div>
     
+    <div class="row" style="margin-top:14px">
+      <div>
+        <label for="capo">カポ</label>
+        <select id="capo">
+          <option value="0">なし</option><option value="1">1</option><option value="2">2</option>
+          <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          <option value="6">6</option><option value="7">7</option>
+        </select>
+      </div>
+      <div>
+        <label>ストロボ</label>
+        <div class="seg" id="strobeSeg">
+          <button data-strobe="0" class="on">OFF</button>
+          <button data-strobe="1">ON</button>
+        </div>
+      </div>
+    </div>
     <label style="margin-top:14px">入力感度</label>
     <div class="seg" id="sensSeg">
       <button data-sens="high" class="on">高感度</button>
@@ -169,6 +194,23 @@
     <label style="margin-top:14px">弦</label>
     <div id="strings"></div>
     <button id="refBtn" class="ghost">選択中の弦の基準音を鳴らす</button>
+  </section>
+
+  <section class="card">
+    <label>メトロノーム</label>
+    <div style="display:flex;align-items:center;gap:14px">
+      <div id="bpmNum" style="font-size:44px;font-weight:200;min-width:92px;text-align:center;font-variant-numeric:tabular-nums">120</div>
+      <div style="flex:1">
+        <input id="bpm" type="range" min="40" max="240" value="120" style="width:100%;accent-color:var(--accent)">
+        <div id="beats" style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+          <i></i><i></i><i></i><i></i>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="metroBtn" class="ghost" style="margin-top:0">開始</button>
+      <button id="tapBtn" class="ghost" style="margin-top:0">タップ</button>
+    </div>
   </section>
 
   <section class="card">
@@ -377,13 +419,17 @@ const $ = id => document.getElementById(id);
 const state = {
   mode: localStorage.getItem("tuner-mode") || "precise",
   sens: localStorage.getItem("tuner-sens") || "high",
-  poly: false, polySmooth:[],
+  poly: false, polySmooth:[], capo:0, strobe:false, lastCents:0,
   a4: parseFloat(localStorage.getItem("tuner-a4")) || 440,
   inst: localStorage.getItem("tuner-inst") || "guitar6",
   tuningIdx: 0, selectedString: -1, // -1 = 自動
   running:false, ctx:null, stream:null, analyser:null, raf:0, history:[], lastSeen:0,
 };
 
+function effectiveNotes(){
+  const notes = effectiveNotes();
+  return notes ? notes.map(n=>n+state.capo) : null;
+}
 function currentTuning(){
   const inst = INSTRUMENTS.find(i=>i.id===state.inst) || INSTRUMENTS[1];
   return inst.tunings[Math.min(state.tuningIdx, inst.tunings.length-1)];
@@ -402,7 +448,7 @@ function buildTunings(){
   buildStrings();
 }
 function buildPoly(){
-  const notes = currentTuning().notes;
+  const notes = effectiveNotes();
   $("polyCard").style.display = (state.poly && notes) ? "" : "none";
   if (!notes){ $("polyGrid").innerHTML=""; return; }
   $("polyGrid").innerHTML = notes.map((note,i)=>
@@ -412,7 +458,7 @@ function buildPoly(){
   state.polySmooth = notes.map(()=>null);
 }
 function buildStrings(){
-  const notes = currentTuning().notes;
+  const notes = effectiveNotes();
   const box = $("strings");
   buildPoly();
   if (!notes){ box.innerHTML = `<p class="hint" style="margin:0">クロマチック</p>`; return; }
@@ -520,7 +566,7 @@ function loop(){
     const maxGain = state.sens==="high" ? 80 : 8;
     const gain = Math.min(maxGain, Math.max(1, 0.1/Math.max(level,1e-6)));
     if (gain > 1) for (let i=0;i<buf.length;i++) buf[i] *= gain;
-    const notes = currentTuning().notes;
+    const notes = effectiveNotes();
     if (state.poly && notes){
       const use = buf;
       res = { poly: detectPoly(use, state.ctx.sampleRate, notes, state.a4) };
@@ -589,7 +635,7 @@ function showPoly(results){
   $("freq").textContent = "";
 }
 function show(freq){
-  const notes = currentTuning().notes;
+  const notes = effectiveNotes();
   let targetMidi, targetLabel="";
   if (notes && state.selectedString>=0){
     targetMidi = notes[state.selectedString];
@@ -609,6 +655,7 @@ function show(freq){
   }
   const targetFreq = midiToFreq(targetMidi, state.a4);
   const cents = 1200*Math.log2(freq/targetFreq);
+  state.lastCents = cents;
   const name = midiName(targetMidi);
   $("note").innerHTML = name.replace(/(-?\d+)$/, "<small>$1</small>");
   const abs = Math.abs(cents);
@@ -627,7 +674,7 @@ function show(freq){
 /* 基準音 */
 let refOsc=null;
 $("refBtn").onclick = async ()=>{
-  const notes = currentTuning().notes;
+  const notes = effectiveNotes();
   const midi = notes ? notes[state.selectedString>=0?state.selectedString:0]
                      : 69;
   state.ctx = state.ctx || new (window.AudioContext||window.webkitAudioContext)();
@@ -658,7 +705,7 @@ function setPoly(v){
     b.classList.toggle("on", (b.dataset.poly==="1")===v));
   state.history=[]; buildPoly();
   if (state.analyser) state.analyser.fftSize = (state.mode==="precise"||v) ? 8192 : 4096;
-  if (v && !currentTuning().notes)
+  if (v && !effectiveNotes())
     $("status").textContent="全弦同時は楽器を選んでください（クロマチック不可）";
 }
 document.querySelectorAll("#polySeg button").forEach(b=>b.onclick=()=>setPoly(b.dataset.poly==="1"));
@@ -669,6 +716,73 @@ $("a4minus").onclick = ()=>setA4(state.a4-1);
 $("a4plus").onclick = ()=>setA4(state.a4+1);
 document.querySelectorAll("#a4chips button").forEach(b=>b.onclick=()=>setA4(parseFloat(b.dataset.a4)));
 
+$("capo").onchange = e=>{ state.capo=parseInt(e.target.value,10); buildStrings(); };
+function setStrobe(v){
+  state.strobe=v;
+  document.querySelectorAll("#strobeSeg button").forEach(b=>
+    b.classList.toggle("on",(b.dataset.strobe==="1")===v));
+  $("strobe").style.display = v ? "" : "none";
+  if (v) requestAnimationFrame(strobeLoop);
+}
+document.querySelectorAll("#strobeSeg button").forEach(b=>b.onclick=()=>setStrobe(b.dataset.strobe==="1"));
+let strobePhase=0, strobeLast=0;
+function strobeLoop(t){
+  if (!state.strobe) return;
+  requestAnimationFrame(strobeLoop);
+  const dt = Math.min(50, t-(strobeLast||t)); strobeLast=t;
+  strobePhase += state.lastCents * dt * 0.004; // ずれが大きいほど速く流れる
+  const cv=$("strobe"), ctx=cv.getContext("2d");
+  ctx.fillStyle="#141518"; ctx.fillRect(0,0,cv.width,cv.height);
+  const w=32, off=((strobePhase%w)+w)%w;
+  for(let x=-w+off;x<cv.width;x+=w){
+    ctx.fillStyle = Math.abs(state.lastCents)<=5 ? "rgba(62,207,122,.85)" : "rgba(245,158,76,.8)";
+    ctx.fillRect(x,6,w/2,cv.height-12);
+  }
+  ctx.fillStyle="rgba(255,255,255,.5)"; ctx.fillRect(cv.width/2-1,0,2,cv.height);
+}
+/* メトロノーム */
+const metro={on:false,bpm:120,beat:0,next:0,timer:0,taps:[]};
+function metroClick(time,accent){
+  const osc=state.ctx.createOscillator(), g=state.ctx.createGain();
+  osc.frequency.value = accent?1568:1046;
+  g.gain.setValueAtTime(accent?0.5:0.32,time);
+  g.gain.exponentialRampToValueAtTime(0.001,time+0.06);
+  osc.connect(g).connect(state.ctx.destination);
+  osc.start(time); osc.stop(time+0.07);
+}
+function metroTick(){
+  while(metro.next < state.ctx.currentTime + 0.12){
+    const beat=metro.beat, when=metro.next;
+    metroClick(when, beat===0);
+    const delay=Math.max(0,(when-state.ctx.currentTime)*1000);
+    setTimeout(()=>{
+      document.querySelectorAll("#beats i").forEach((el,i)=>
+        el.className = i===beat ? ("on"+(beat===0?" first":"")) : "");
+    },delay);
+    metro.next += 60/metro.bpm;
+    metro.beat = (metro.beat+1)%4;
+  }
+}
+$("bpm").oninput = e=>{ metro.bpm=parseInt(e.target.value,10); $("bpmNum").textContent=metro.bpm; };
+$("metroBtn").onclick = async ()=>{
+  state.ctx = state.ctx || new (window.AudioContext||window.webkitAudioContext)();
+  await state.ctx.resume();
+  metro.on=!metro.on;
+  $("metroBtn").textContent = metro.on ? "停止" : "開始";
+  if (metro.on){ metro.beat=0; metro.next=state.ctx.currentTime+0.06; metro.timer=setInterval(metroTick,25); }
+  else { clearInterval(metro.timer);
+    document.querySelectorAll("#beats i").forEach(el=>el.className=""); }
+};
+$("tapBtn").onclick = ()=>{
+  const now=performance.now();
+  metro.taps=metro.taps.filter(t=>now-t<2000); metro.taps.push(now);
+  if (metro.taps.length>1){
+    const iv=(now-metro.taps[0])/(metro.taps.length-1);
+    metro.bpm=Math.min(240,Math.max(40,Math.round(60000/iv)));
+    $("bpm").value=metro.bpm; $("bpmNum").textContent=metro.bpm;
+  }
+};
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 buildInstruments();
 setMode(state.mode);
 setSens(state.sens);
