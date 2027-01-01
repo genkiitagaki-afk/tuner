@@ -36,7 +36,7 @@
     background:linear-gradient(90deg,var(--bad),var(--warn) 35%,var(--accent) 50%,var(--warn) 65%,var(--bad))}
   .meter .center{position:absolute; left:50%; top:12px; width:2px; height:30px; background:#fff; transform:translateX(-1px)}
   #needle{position:absolute; top:2px; left:50%; width:4px; height:48px; border-radius:2px; background:#fff;
-    transform:translateX(-2px); transition:left .07s linear; box-shadow:0 0 8px rgba(0,0,0,.6)}
+    transform:translateX(-2px); transition:left .03s linear; box-shadow:0 0 8px rgba(0,0,0,.6)}
   .scale{display:flex; justify-content:space-between; color:var(--muted); font-size:12px; margin:0 2px}
   #strings{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px}
   #strings button{flex:1 1 13%; min-width:56px; padding:10px 2px; border-radius:12px; border:1px solid var(--line);
@@ -72,7 +72,7 @@
 <body>
 <main>
   <h1>🎸 チューナー</h1>
-  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v5・全弦同時対応（画面にこの表示があれば新しい版です）</p>
+  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v6・高速応答（画面にこの表示があれば新しい版です）</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -219,8 +219,12 @@ function parabolic(y0,y1,y2){
 }
 
 /* 普通モード: 自己相関 */
-function detectNormal(buf, sr){
-  if (rms(buf) < 0.002) return null;
+function detectNormal(input, sr){
+  if (rms(input) < 0.002) return null;
+  const half = Math.floor(input.length/2);
+  const buf = new Float32Array(half);
+  for(let i=0;i<half;i++) buf[i]=(input[2*i]+input[2*i+1])*0.5;
+  sr = sr/2;
   const minTau = Math.floor(sr/1200), maxTau = Math.min(buf.length-2, Math.ceil(sr/25));
   let bestTau=-1, bestVal=0;
   // 正規化自己相関（重なり区間のエネルギーで正規化し、低音でも小さいtauに偏らない）
@@ -253,7 +257,7 @@ function detectPrecise(input, sr){
   const s = sr/2;
   const minTau = Math.max(2, Math.floor(s/1200));
   const maxTau = Math.min(half-2, Math.ceil(s/25));
-  const W = Math.min(4096, half - maxTau);
+  const W = Math.min(2560, half - maxTau);
   if (W < 512) return null;
   const d = new Float32Array(maxTau+2);
   for(let tau=1; tau<=maxTau; tau++){
@@ -294,6 +298,7 @@ function goertzelAmp(x, sr, freq){
 }
 /* 全弦同時: 各弦について -50〜+50セントを走査し、基本波+倍音の強さが最大のずれを探す */
 function detectPoly(buf, sr, notes, a4){
+  if (buf.length > 12288) buf = buf.slice(buf.length-12288);
   const n = buf.length;
   const x = new Float32Array(n);
   for (let i=0;i<n;i++) x[i] = buf[i] * (0.5 - 0.5*Math.cos(2*Math.PI*i/(n-1)));
@@ -312,8 +317,8 @@ function detectPoly(buf, sr, notes, a4){
       return sc;
     };
     let bestC=0, bestS=-1;
-    for (let c=-50;c<=50;c+=5){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
-    for (let c=bestC-5;c<=bestC+5;c++){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
+    for (let c=-50;c<=50;c+=10){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
+    for (let c=bestC-10;c<=bestC+10;c+=2){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
     const f = target*Math.pow(2,bestC/1200);
     return { cents:bestC, amp:goertzelAmp(x,sr,f), score:bestS };
   });
@@ -385,7 +390,7 @@ function setMode(mode){
   state.mode = mode; localStorage.setItem("tuner-mode", mode);
   document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on", b.dataset.mode===mode));
   state.history = [];
-  if (state.analyser) state.analyser.fftSize = mode==="precise" ? 16384 : 8192;
+  if (state.analyser) state.analyser.fftSize = (mode==="precise"||state.poly) ? 8192 : 4096;
 }
 function setA4(v){
   state.a4 = Math.min(466, Math.max(415, Math.round(v*10)/10));
@@ -428,7 +433,7 @@ async function startMic(){
   if (state.ctx.state !== "running") await state.ctx.resume().catch(()=>{});
   const src = state.ctx.createMediaStreamSource(state.stream);
   state.analyser = state.ctx.createAnalyser();
-  state.analyser.fftSize = state.mode==="precise" ? 16384 : 8192;
+  state.analyser.fftSize = (state.mode==="precise"||state.poly) ? 8192 : 4096;
   state.analyser.smoothingTimeConstant = 0;
   src.connect(state.analyser);
   const mute = state.ctx.createGain(); mute.gain.value = 0;
@@ -458,12 +463,9 @@ function loop(){
   // 高精度は重いので間引く（約15回/秒）、普通は毎フレーム寄り
   frame++;
   if (state.poly){
-    if (state.mode==="precise" && frame%15!==0) return;
-    if (state.mode==="normal" && frame%8!==0) return;
-  } else {
-    if (state.mode==="precise" && frame%4!==0) return;
-    if (state.mode==="normal" && frame%2!==0) return;
-  }
+    if (state.mode==="precise" && frame%6!==0) return;
+    if (state.mode==="normal" && frame%3!==0) return;
+  } else if (state.mode==="precise" && frame%2!==0) return;
   const buf = new Float32Array(state.analyser.fftSize);
   state.analyser.getFloatTimeDomainData(buf);
   const now = performance.now();
@@ -477,7 +479,7 @@ function loop(){
     if (gain > 1) for (let i=0;i<buf.length;i++) buf[i] *= gain;
     const notes = currentTuning().notes;
     if (state.poly && notes){
-      const use = state.mode==="precise" ? buf : buf.slice(0,8192);
+      const use = buf;
       res = { poly: detectPoly(use, state.ctx.sampleRate, notes, state.a4) };
     } else {
       res = state.mode==="precise"
@@ -505,9 +507,9 @@ function loop(){
     return;
   }
   state.lastSeen = now;
-  // メディアン平滑化（高精度5点 / 普通3点）
+  // メディアン平滑化（高精度3点 / 普通2点）
   state.history.push(res.freq);
-  const keep = state.mode==="precise" ? 5 : 3;
+  const keep = state.mode==="precise" ? 3 : 2;
   if (state.history.length>keep) state.history.shift();
   const sorted=[...state.history].sort((a,b)=>a-b);
   const freq = sorted[Math.floor(sorted.length/2)];
@@ -525,7 +527,7 @@ function showPoly(results){
       heard++;
       const prev = state.polySmooth[i];
       state.polySmooth[i] = (prev===null || Math.abs(prev-r.cents)>25)
-        ? r.cents : prev*0.5 + r.cents*0.5;
+        ? r.cents : prev*0.35 + r.cents*0.65;
     }
     const cents = state.polySmooth[i];
     cell.className = "polycell" + (weak||cents===null ? " weak" : Math.abs(cents)<=5 ? " ok" : " off");
@@ -610,6 +612,7 @@ function setPoly(v){
   document.querySelectorAll("#polySeg button").forEach(b=>
     b.classList.toggle("on", (b.dataset.poly==="1")===v));
   state.history=[]; buildPoly();
+  if (state.analyser) state.analyser.fftSize = (state.mode==="precise"||v) ? 8192 : 4096;
   if (v && !currentTuning().notes)
     $("status").textContent="全弦同時は楽器を選んでください（クロマチック不可）";
 }
