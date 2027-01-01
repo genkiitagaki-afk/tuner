@@ -122,7 +122,7 @@
 <body>
 <main>
   <h1>TUNER<span>.</span></h1>
-  <p class="sub">版：v14</p>
+  <p class="sub">版：v15</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -505,7 +505,7 @@ async function startMic(){
   }catch(e){}
   try{
     state.stream = await navigator.mediaDevices.getUserMedia({
-      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:true }
+      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
     });
   }catch(e){
     // 制約付きで失敗したら、素のマイク要求でもう一度だけ試す
@@ -583,8 +583,10 @@ function loop(myLoop){
   }
   $("level").style.width = Math.min(100, level*2000) + "%";
   $("levelText").textContent = level < 0.0005 ? "小さい" : level < 0.005 ? "弱い" : "OK";
+  const track = state.stream && state.stream.getAudioTracks()[0];
   $("diagText").textContent =
-    `${state.ctx.state} / ${state.ctx.sampleRate}Hz / 入力 ${level.toFixed(4)}`;
+    `${state.ctx.state} / ${state.ctx.sampleRate}Hz / 入力 ${level.toFixed(4)}` +
+    (track ? ` / ${track.readyState}${track.muted?"・ミュート":""}` : "");
   if (res && res.poly){
     state.lastSeen = now;
     showPoly(res.poly);
@@ -787,7 +789,12 @@ $("tapBtn").onclick = ()=>{
     $("bpm").value=metro.bpm; $("bpmNum").textContent=metro.bpm;
   }
 };
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+if ("serviceWorker" in navigator){
+  navigator.serviceWorker.getRegistrations()
+    .then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
+  if (window.caches) caches.keys()
+    .then(ks=>ks.forEach(k=>caches.delete(k))).catch(()=>{});
+}
 buildInstruments();
 setMode(state.mode);
 setSens(state.sens);
