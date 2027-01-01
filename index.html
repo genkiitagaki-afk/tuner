@@ -115,7 +115,7 @@
 <body>
 <main>
   <h1>TUNER<span>.</span></h1>
-  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v9（画面にこの表示があれば新しい版です）</p>
+  <p class="sub">版：v10</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -131,27 +131,27 @@
   </section>
 
   <section class="card" id="polyCard" style="display:none">
-    <label>全弦同時チューニング（全部の弦を一度に鳴らしてください）</label>
+    <label>全弦同時</label>
     <div class="polygrid" id="polyGrid"></div>
-    <p class="hint">各弦のセント表示です。±5セント以内で緑になります。音が弱い弦は薄く表示されます。</p>
+    
   </section>
 
   <section class="card">
     <label>判定モード</label>
     <div class="seg" id="polySeg">
-      <button data-poly="0" class="on">単音<br><small>1本ずつ</small></button>
-      <button data-poly="1">全弦同時<br><small>全部鳴らして一括</small></button>
+      <button data-poly="0" class="on">単音</button>
+      <button data-poly="1">全弦同時</button>
     </div>
     <label style="margin-top:14px">精度モード</label>
     <div class="seg" id="modeSeg">
-      <button data-mode="precise" class="on">高精度<br><small>YIN・低音に強い</small></button>
-      <button data-mode="normal">普通<br><small>反応が速い</small></button>
+      <button data-mode="precise" class="on">高精度</button>
+      <button data-mode="normal">普通</button>
     </div>
-    <p class="hint">高精度はベースの低弦など低い音でも安定しますが、表示は少しゆっくりです。普通は反応が速い代わり、低音や倍音でブレることがあります。</p>
+    
     <label style="margin-top:14px">入力感度</label>
     <div class="seg" id="sensSeg">
-      <button data-sens="high" class="on">高感度<br><small>小さい音でも反応</small></button>
-      <button data-sens="normal">標準<br><small>うるさい場所向け</small></button>
+      <button data-sens="high" class="on">高感度</button>
+      <button data-sens="normal">標準</button>
     </div>
   </section>
 
@@ -166,7 +166,7 @@
         <select id="tuning"></select>
       </div>
     </div>
-    <label style="margin-top:14px">弦（タップで固定、もう一度で自動判定に戻る）</label>
+    <label style="margin-top:14px">弦</label>
     <div id="strings"></div>
     <button id="refBtn" class="ghost">選択中の弦の基準音を鳴らす</button>
   </section>
@@ -186,7 +186,7 @@
     </div>
   </section>
 
-  <p class="hint">使い方：静かな場所で、弦を1本ずつはじいてください。針が中央（±5セント以内）で緑になれば合っています。マイク許可にはHTTPSでのアクセスが必要です。</p>
+  
 </main>
 
 <script>
@@ -415,7 +415,7 @@ function buildStrings(){
   const notes = currentTuning().notes;
   const box = $("strings");
   buildPoly();
-  if (!notes){ box.innerHTML = `<p class="hint" style="margin:0">クロマチック：鳴らした音に一番近い音名を表示します。</p>`; return; }
+  if (!notes){ box.innerHTML = `<p class="hint" style="margin:0">クロマチック</p>`; return; }
   // 表示は高い弦（1弦）→低い弦の順
   box.innerHTML = notes.map((note,i)=>{
     const num = notes.length - i;
