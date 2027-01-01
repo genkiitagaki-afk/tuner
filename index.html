@@ -122,7 +122,7 @@
 <body>
 <main>
   <h1>TUNER<span>.</span></h1>
-  <p class="sub">版：v15</p>
+  <p class="sub">版：v16</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -427,7 +427,7 @@ const state = {
 };
 
 function effectiveNotes(){
-  const notes = effectiveNotes();
+  const notes = currentTuning().notes;
   return notes ? notes.map(n=>n+state.capo) : null;
 }
 function currentTuning(){
