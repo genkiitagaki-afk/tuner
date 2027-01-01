@@ -8,83 +8,124 @@
 <meta name="description" content="スマホのマイクで使える無料チューナー。ギター・ベース・ウクレレ・バイオリン対応、高精度/普通モード切替、基準ピッチA4調整可能。">
 <style>
   :root{
-    --bg:#101418; --card:#1a2027; --card2:#222a33; --text:#f2f5f8; --muted:#9fb0bf;
-    --accent:#3ddc84; --warn:#ffb020; --bad:#ff5c5c; --line:#2e3944;
+    --bg:#16171a; --panel:#202127; --panel2:#28292f; --panel3:#2f3037;
+    --text:#eceef1; --muted:#9a9da6; --faint:#6d7079;
+    --accent:#f59e4c; --green:#3ecf7a; --warn:#f5b84c; --bad:#f0564f;
+    --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.13);
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
-  body{margin:0; background:var(--bg); color:var(--text);
-    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
-    padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 20px);}
+  body{margin:0; color:var(--text);
+    background:radial-gradient(120% 60% at 50% -10%, #24252c 0%, var(--bg) 60%);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Noto Sans JP",sans-serif;
+    padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 24px);
+    -webkit-font-smoothing:antialiased;}
   main{max-width:560px; margin:0 auto}
-  h1{font-size:20px; margin:16px 2px 4px}
-  .sub{color:var(--muted); font-size:13px; margin:0 2px 14px}
-  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:12px}
-  label{font-size:13px; color:var(--muted); display:block; margin-bottom:6px}
-  select,input[type=number]{width:100%; font-size:17px; padding:12px; border-radius:10px;
-    background:var(--card2); color:var(--text); border:1px solid var(--line)}
+  h1{font-size:15px; font-weight:700; letter-spacing:.28em; margin:20px 2px 2px}
+  h1 span{color:var(--accent)}
+  .sub{color:var(--muted); font-size:12.5px; line-height:1.6; margin:0 2px 16px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:12px;
+    box-shadow:0 10px 28px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05)}
+  label{font-size:11px; font-weight:600; letter-spacing:.14em; color:var(--muted);
+    display:block; margin-bottom:8px; text-transform:uppercase}
+  select,input[type=number]{width:100%; font-size:16px; padding:11px 12px; border-radius:10px;
+    background:#1b1c20; color:var(--text); border:1px solid var(--line2);
+    box-shadow:inset 0 2px 6px rgba(0,0,0,.45)}
   .row{display:flex; gap:10px} .row>*{flex:1}
-  .seg{display:flex; background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:4px; gap:4px}
-  .seg button{flex:1; padding:11px 4px; font-size:15px; border:0; border-radius:9px;
-    background:transparent; color:var(--muted); font-weight:600}
-  .seg button.on{background:var(--accent); color:#06250f}
-  #note{font-size:88px; font-weight:800; text-align:center; line-height:1.05; margin:6px 0 0}
-  #note small{font-size:34px; color:var(--muted); font-weight:600}
-  #status{text-align:center; font-size:17px; font-weight:700; min-height:24px}
-  #freq{text-align:center; color:var(--muted); font-size:15px; min-height:20px; font-variant-numeric:tabular-nums}
-  .meter{position:relative; height:54px; margin:14px 4px 2px}
-  .meter .track{position:absolute; left:0; right:0; top:22px; height:10px; border-radius:5px;
-    background:linear-gradient(90deg,var(--bad),var(--warn) 35%,var(--accent) 50%,var(--warn) 65%,var(--bad))}
-  .meter .center{position:absolute; left:50%; top:12px; width:2px; height:30px; background:#fff; transform:translateX(-1px)}
-  #needle{position:absolute; top:2px; left:50%; width:4px; height:48px; border-radius:2px; background:#fff;
-    transform:translateX(-2px); transition:left .03s linear; box-shadow:0 0 8px rgba(0,0,0,.6)}
-  .scale{display:flex; justify-content:space-between; color:var(--muted); font-size:12px; margin:0 2px}
+  .seg{display:flex; background:#1b1c20; border:1px solid var(--line); border-radius:11px;
+    padding:3px; gap:3px; box-shadow:inset 0 2px 6px rgba(0,0,0,.45)}
+  .seg button{flex:1; padding:10px 4px; font-size:14.5px; border:0; border-radius:8px;
+    background:transparent; color:var(--muted); font-weight:600; line-height:1.35; transition:all .15s}
+  .seg button small{font-size:11px; font-weight:500; color:var(--faint)}
+  .seg button.on{background:linear-gradient(180deg,#3a3b43,#32333a); color:var(--text);
+    box-shadow:0 2px 8px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.09)}
+  .seg button.on small{color:var(--accent)}
+  #note{font-size:92px; font-weight:200; letter-spacing:.01em; text-align:center;
+    line-height:1.02; margin:4px 0 0; font-variant-numeric:tabular-nums}
+  #note small{font-size:32px; color:var(--muted); font-weight:300}
+  #status{text-align:center; font-size:15px; font-weight:600; min-height:22px; color:var(--muted)}
+  #freq{text-align:center; color:var(--faint); font-size:13.5px; min-height:19px;
+    font-variant-numeric:tabular-nums; letter-spacing:.04em}
+  .meter{position:relative; height:56px; margin:16px 4px 2px; border-radius:10px;
+    background:
+      linear-gradient(90deg, transparent calc(50% - 26px), rgba(62,207,122,.14) calc(50% - 26px),
+        rgba(62,207,122,.14) calc(50% + 26px), transparent calc(50% + 26px)),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.14) 0 1px, transparent 1px calc(100%/20)),
+      #1b1c20;
+    border:1px solid var(--line); box-shadow:inset 0 2px 8px rgba(0,0,0,.5); overflow:hidden}
+  .meter .track{display:none}
+  .meter .center{position:absolute; left:50%; top:0; width:1px; height:100%;
+    background:rgba(62,207,122,.65); transform:translateX(-.5px)}
+  #needle{position:absolute; top:6px; bottom:6px; left:50%; width:3px; border-radius:2px;
+    background:var(--accent); transform:translateX(-1.5px); transition:left .03s linear;
+    box-shadow:0 0 10px rgba(245,158,76,.55)}
+  .scale{display:flex; justify-content:space-between; color:var(--faint); font-size:11px;
+    letter-spacing:.06em; margin:6px 2px 0; font-variant-numeric:tabular-nums}
   #strings{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px}
-  #strings button{flex:1 1 13%; min-width:56px; padding:10px 2px; border-radius:12px; border:1px solid var(--line);
-    background:var(--card2); color:var(--text); font-size:15px; font-weight:700; line-height:1.35}
-  #strings button small{display:block; font-size:11px; color:var(--muted); font-weight:500}
-  #strings button.sel{border-color:var(--accent); background:#173626}
-  #strings button.near{outline:2px solid var(--warn)}
-  .bigbtn{width:100%; padding:16px; font-size:18px; font-weight:800; border:0; border-radius:14px;
-    background:var(--accent); color:#06250f}
-  .bigbtn.stop{background:var(--bad); color:#2b0505}
-  .ghost{width:100%; padding:12px; font-size:15px; font-weight:700; border-radius:12px;
-    background:var(--card2); color:var(--text); border:1px solid var(--line); margin-top:10px}
+  #strings button{flex:1 1 13%; min-width:56px; padding:11px 2px; border-radius:11px;
+    border:1px solid var(--line); color:var(--text); font-size:15px; font-weight:600; line-height:1.35;
+    background:linear-gradient(180deg,var(--panel3),var(--panel2));
+    box-shadow:0 3px 8px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.06); transition:all .15s}
+  #strings button small{display:block; font-size:10.5px; color:var(--faint); font-weight:500;
+    font-variant-numeric:tabular-nums}
+  #strings button.sel{border-color:rgba(245,158,76,.7); color:var(--accent);
+    background:linear-gradient(180deg,#38302a,#2c2721)}
+  #strings button.near{outline:1.5px solid var(--warn); outline-offset:1px}
+  .bigbtn{width:100%; padding:15px; font-size:16.5px; font-weight:700; letter-spacing:.06em;
+    border:1px solid rgba(255,255,255,.1); border-radius:13px; color:#1c130a;
+    background:linear-gradient(180deg,#ffb066,var(--accent));
+    box-shadow:0 6px 18px rgba(245,158,76,.28), inset 0 1px 0 rgba(255,255,255,.45)}
+  .bigbtn:active{transform:translateY(1px)}
+  .bigbtn.stop{background:linear-gradient(180deg,#ff7a72,var(--bad)); color:#2b0a09;
+    box-shadow:0 6px 18px rgba(240,86,79,.25), inset 0 1px 0 rgba(255,255,255,.4)}
+  .ghost{width:100%; padding:12px; font-size:14.5px; font-weight:600; border-radius:11px;
+    background:linear-gradient(180deg,var(--panel3),var(--panel2)); color:var(--text);
+    border:1px solid var(--line); margin-top:10px;
+    box-shadow:0 3px 8px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.06)}
   .a4row{display:flex; align-items:center; gap:8px}
-  .a4row button{width:52px; height:48px; font-size:22px; border-radius:10px; border:1px solid var(--line);
-    background:var(--card2); color:var(--text)}
-  .a4row input{text-align:center}
+  .a4row button{width:52px; height:47px; font-size:21px; border-radius:10px;
+    border:1px solid var(--line); color:var(--text);
+    background:linear-gradient(180deg,var(--panel3),var(--panel2));
+    box-shadow:0 3px 8px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.06)}
+  .a4row input{text-align:center; font-variant-numeric:tabular-nums}
   .chips{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
   .chips button{flex:1; padding:9px 2px; border-radius:999px; border:1px solid var(--line);
-    background:transparent; color:var(--muted); font-size:14px; min-width:64px}
-  .chips button.on{color:#06250f; background:var(--accent); border-color:var(--accent); font-weight:700}
-  .hint{color:var(--muted); font-size:12.5px; line-height:1.6; margin:10px 2px 0}
+    background:#1b1c20; color:var(--muted); font-size:13.5px; min-width:64px; transition:all .15s}
+  .chips button.on{color:var(--accent); border-color:rgba(245,158,76,.65); font-weight:700;
+    background:#2c2721}
+  .hint{color:var(--faint); font-size:12.5px; line-height:1.65; margin:10px 2px 0}
   .polygrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px}
-  .polycell{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center}
-  .polycell .pn{font-size:15px;font-weight:700}
-  .polycell .pc{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;min-height:28px}
-  .polycell .pbar{position:relative;height:8px;background:#101418;border-radius:4px;margin-top:6px;overflow:hidden}
-  .polycell .pmark{position:absolute;top:0;width:4px;height:8px;background:#fff;border-radius:2px;transform:translateX(-2px)}
-  .polycell.ok{border-color:var(--accent)} .polycell.ok .pc{color:var(--accent)}
-  .polycell.off .pc{color:var(--warn)} .polycell.weak{opacity:.45}
+  .polycell{background:linear-gradient(180deg,var(--panel3),var(--panel2));
+    border:1px solid var(--line);border-top:3px solid #3a3b43;border-radius:12px;
+    padding:10px 6px;text-align:center;box-shadow:0 4px 10px rgba(0,0,0,.3)}
+  .polycell .pn{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.04em}
+  .polycell .pc{font-size:23px;font-weight:300;font-variant-numeric:tabular-nums;min-height:30px}
+  .polycell .pbar{position:relative;height:6px;background:#141518;border-radius:3px;margin-top:7px;overflow:hidden;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
+  .polycell .pmark{position:absolute;top:0;width:3px;height:6px;background:var(--accent);
+    border-radius:2px;transform:translateX(-1.5px)}
+  .polycell.ok{border-top-color:var(--green)} .polycell.ok .pc{color:var(--green)}
+  .polycell.off{border-top-color:var(--warn)} .polycell.off .pc{color:var(--warn)}
+  .polycell.weak{opacity:.42}
   #err{color:var(--bad); font-size:14px; line-height:1.6; display:none}
 </style>
 </head>
 <body>
 <main>
-  <h1>🎸 チューナー</h1>
-  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v6・高速応答（画面にこの表示があれば新しい版です）</p>
+  <h1>TUNER<span>.</span></h1>
+  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v7・モダンUI（画面にこの表示があれば新しい版です）</p>
 
   <section class="card">
     <div id="note">--</div>
     <div id="status">マイクを開始してください</div>
     <div id="freq"></div>
-    <div style="height:8px;background:var(--card2);border-radius:4px;margin:10px 4px 0;overflow:hidden"><div id="level" style="height:100%;width:0%;background:var(--accent);transition:width .08s"></div></div>
+    <div style="height:7px;background:#141518;border:1px solid var(--line);border-radius:4px;margin:12px 4px 0;overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)"><div id="level" style="height:100%;width:0%;background:linear-gradient(90deg,var(--green) 55%,var(--warn) 82%,var(--bad));transition:width .05s"></div></div>
     <div class="scale"><span>入力レベル</span><span id="levelText"></span></div>
     <div id="diag" class="scale" style="margin-top:4px"><span>状態</span><span id="diagText">未開始</span></div>
     <div class="meter"><div class="track"></div><div class="center"></div><div id="needle"></div></div>
     <div class="scale"><span>-50¢ 低い</span><span>0</span><span>+50¢ 高い</span></div>
     <p id="err"></p>
-    <button id="micBtn" class="bigbtn" style="margin-top:14px">🎤 マイク開始</button>
+    <button id="micBtn" class="bigbtn" style="margin-top:14px">マイク開始</button>
   </section>
 
   <section class="card" id="polyCard" style="display:none">
@@ -125,7 +166,7 @@
     </div>
     <label style="margin-top:14px">弦（タップで固定、もう一度で自動判定に戻る）</label>
     <div id="strings"></div>
-    <button id="refBtn" class="ghost">🔊 選択中の弦の基準音を鳴らす</button>
+    <button id="refBtn" class="ghost">選択中の弦の基準音を鳴らす</button>
   </section>
 
   <section class="card">
@@ -439,7 +480,7 @@ async function startMic(){
   const mute = state.ctx.createGain(); mute.gain.value = 0;
   state.analyser.connect(mute); mute.connect(state.ctx.destination);
   state.running = true; state.history=[];
-  $("micBtn").textContent="⏹ 停止"; $("micBtn").classList.add("stop");
+  $("micBtn").textContent="停止"; $("micBtn").classList.add("stop");
   $("status").textContent = state.ctx.state === "running"
     ? "弦をはじいてください"
     : "音声処理が止まっています。停止して、もう一度マイク開始を押してください";
@@ -450,7 +491,7 @@ async function startMic(){
 function stopMic(){
   state.running=false; cancelAnimationFrame(state.raf);
   if (state.stream) state.stream.getTracks().forEach(t=>t.stop());
-  $("micBtn").textContent="🎤 マイク開始"; $("micBtn").classList.remove("stop");
+  $("micBtn").textContent="マイク開始"; $("micBtn").classList.remove("stop");
   $("status").textContent="停止中"; $("note").innerHTML="--"; $("freq").textContent="";
   $("level").style.width="0%"; $("levelText").textContent=""; $("diagText").textContent="停止中";
   $("needle").style.left="50%";
@@ -539,7 +580,7 @@ function showPoly(results){
   });
   $("note").innerHTML = heard ? `${okCount}<small>/${results.length}弦</small>` : "--";
   $("status").textContent = !heard ? "全弦を一度に鳴らしてください"
-    : okCount===results.length ? "✅ 全弦合っています"
+    : okCount===results.length ? "全弦合っています"
     : `${okCount}/${results.length}弦 合っています`;
   $("status").style.color = okCount===results.length && heard ? "var(--accent)" : "";
   $("freq").textContent = "";
@@ -569,14 +610,14 @@ function show(freq){
   $("note").innerHTML = name.replace(/(-?\d+)$/, "<small>$1</small>");
   const abs = Math.abs(cents);
   const st = $("status");
-  if (abs<=5){ st.textContent=`✅ ${targetLabel}合っています`; st.style.color="var(--accent)"; }
+  if (abs<=5){ st.textContent=`${targetLabel}合っています`; st.style.color="var(--green)"; }
   else if (cents<0){ st.textContent=`${targetLabel}低い（締めて）`; st.style.color="var(--warn)"; }
   else { st.textContent=`${targetLabel}高い（緩めて）`; st.style.color="var(--warn)"; }
   $("freq").textContent =
     `${freq.toFixed(state.mode==="precise"?2:1)} Hz / 目標 ${targetFreq.toFixed(2)} Hz / ${cents>=0?"+":""}${cents.toFixed(state.mode==="precise"?1:0)} セント`;
   const clamped = Math.max(-50, Math.min(50, cents));
   $("needle").style.left = `calc(${50+clamped}% )`;
-  $("needle").style.background = abs<=5 ? "var(--accent)" : "#fff";
+  $("needle").style.background = abs<=5 ? "var(--green)" : "var(--accent)";
 }
 
 /* 基準音 */
@@ -587,7 +628,7 @@ $("refBtn").onclick = async ()=>{
                      : 69;
   state.ctx = state.ctx || new (window.AudioContext||window.webkitAudioContext)();
   await state.ctx.resume();
-  if (refOsc){ try{refOsc.stop()}catch(e){} refOsc=null; $("refBtn").textContent="🔊 選択中の弦の基準音を鳴らす"; return; }
+  if (refOsc){ try{refOsc.stop()}catch(e){} refOsc=null; $("refBtn").textContent="選択中の弦の基準音を鳴らす"; return; }
   const osc = state.ctx.createOscillator(), gain = state.ctx.createGain();
   osc.type="triangle"; osc.frequency.value = midiToFreq(midi, state.a4);
   gain.gain.setValueAtTime(0.0001, state.ctx.currentTime);
@@ -595,8 +636,8 @@ $("refBtn").onclick = async ()=>{
   gain.gain.exponentialRampToValueAtTime(0.0001, state.ctx.currentTime+2.5);
   osc.connect(gain).connect(state.ctx.destination);
   osc.start(); osc.stop(state.ctx.currentTime+2.6);
-  refOsc=osc; $("refBtn").textContent=`⏹ ${midiName(midi)} 基準音を止める`;
-  osc.onended=()=>{ refOsc=null; $("refBtn").textContent="🔊 選択中の弦の基準音を鳴らす"; };
+  refOsc=osc; $("refBtn").textContent=`${midiName(midi)} 基準音を止める`;
+  osc.onended=()=>{ refOsc=null; $("refBtn").textContent="選択中の弦の基準音を鳴らす"; };
 };
 
 $("micBtn").onclick = ()=> state.running ? stopMic() : startMic();
