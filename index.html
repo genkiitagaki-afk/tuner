@@ -58,13 +58,21 @@
     background:transparent; color:var(--muted); font-size:14px; min-width:64px}
   .chips button.on{color:#06250f; background:var(--accent); border-color:var(--accent); font-weight:700}
   .hint{color:var(--muted); font-size:12.5px; line-height:1.6; margin:10px 2px 0}
+  .polygrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px}
+  .polycell{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center}
+  .polycell .pn{font-size:15px;font-weight:700}
+  .polycell .pc{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;min-height:28px}
+  .polycell .pbar{position:relative;height:8px;background:#101418;border-radius:4px;margin-top:6px;overflow:hidden}
+  .polycell .pmark{position:absolute;top:0;width:4px;height:8px;background:#fff;border-radius:2px;transform:translateX(-2px)}
+  .polycell.ok{border-color:var(--accent)} .polycell.ok .pc{color:var(--accent)}
+  .polycell.off .pc{color:var(--warn)} .polycell.weak{opacity:.45}
   #err{color:var(--bad); font-size:14px; line-height:1.6; display:none}
 </style>
 </head>
 <body>
 <main>
   <h1>🎸 チューナー</h1>
-  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v4・高感度（画面にこの表示があれば新しい版です）</p>
+  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v5・全弦同時対応（画面にこの表示があれば新しい版です）</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -79,8 +87,19 @@
     <button id="micBtn" class="bigbtn" style="margin-top:14px">🎤 マイク開始</button>
   </section>
 
+  <section class="card" id="polyCard" style="display:none">
+    <label>全弦同時チューニング（全部の弦を一度に鳴らしてください）</label>
+    <div class="polygrid" id="polyGrid"></div>
+    <p class="hint">各弦のセント表示です。±5セント以内で緑になります。音が弱い弦は薄く表示されます。</p>
+  </section>
+
   <section class="card">
-    <label>精度モード</label>
+    <label>判定モード</label>
+    <div class="seg" id="polySeg">
+      <button data-poly="0" class="on">単音<br><small>1本ずつ</small></button>
+      <button data-poly="1">全弦同時<br><small>全部鳴らして一括</small></button>
+    </div>
+    <label style="margin-top:14px">精度モード</label>
     <div class="seg" id="modeSeg">
       <button data-mode="precise" class="on">高精度<br><small>YIN・低音に強い</small></button>
       <button data-mode="normal">普通<br><small>反応が速い</small></button>
@@ -266,8 +285,42 @@ function detectPrecise(input, sr){
   return { freq: s/(tau+shift), clarity: 1-cmndf[tau] };
 }
 
+function goertzelAmp(x, sr, freq){
+  const w = 2*Math.PI*freq/sr, coeff = 2*Math.cos(w);
+  let s1=0, s2=0;
+  for (let i=0;i<x.length;i++){ const s0 = x[i] + coeff*s1 - s2; s2=s1; s1=s0; }
+  const power = s1*s1 + s2*s2 - coeff*s1*s2;
+  return 4*Math.sqrt(Math.max(power,0))/x.length; // Hann窓込みの振幅換算
+}
+/* 全弦同時: 各弦について -50〜+50セントを走査し、基本波+倍音の強さが最大のずれを探す */
+function detectPoly(buf, sr, notes, a4){
+  const n = buf.length;
+  const x = new Float32Array(n);
+  for (let i=0;i<n;i++) x[i] = buf[i] * (0.5 - 0.5*Math.cos(2*Math.PI*i/(n-1)));
+  const targets = notes.map(mt=>midiToFreq(mt,a4));
+  return targets.map((target,idx)=>{
+    // 他の弦の基本波と重なる倍音は重みを下げる
+    const weights = [1, 0.6, 0.3].map((w,h)=>{
+      const hf = target*(h+1);
+      const overlap = targets.some((t,j)=>j!==idx && Math.abs(1200*Math.log2(hf/t))<40);
+      return overlap ? w*0.25 : w;
+    });
+    const scoreAt = cents=>{
+      const f = target*Math.pow(2,cents/1200);
+      let sc=0;
+      for (let h=0;h<3;h++) sc += weights[h]*goertzelAmp(x,sr,f*(h+1));
+      return sc;
+    };
+    let bestC=0, bestS=-1;
+    for (let c=-50;c<=50;c+=5){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
+    for (let c=bestC-5;c<=bestC+5;c++){ const sc=scoreAt(c); if(sc>bestS){bestS=sc;bestC=c;} }
+    const f = target*Math.pow(2,bestC/1200);
+    return { cents:bestC, amp:goertzelAmp(x,sr,f), score:bestS };
+  });
+}
+
 if (typeof module !== "undefined" && module.exports){
-  module.exports = { detectNormal, detectPrecise, midiToFreq, freqToMidi, midiName, INSTRUMENTS };
+  module.exports = { detectNormal, detectPrecise, detectPoly, midiToFreq, freqToMidi, midiName, INSTRUMENTS };
 }
 
 /* ---------- UI ---------- */
@@ -276,6 +329,7 @@ const $ = id => document.getElementById(id);
 const state = {
   mode: localStorage.getItem("tuner-mode") || "precise",
   sens: localStorage.getItem("tuner-sens") || "high",
+  poly: localStorage.getItem("tuner-poly")==="1", polySmooth:[],
   a4: parseFloat(localStorage.getItem("tuner-a4")) || 440,
   inst: localStorage.getItem("tuner-inst") || "guitar6",
   tuningIdx: 0, selectedString: -1, // -1 = 自動
@@ -299,15 +353,27 @@ function buildTunings(){
   state.selectedString = -1;
   buildStrings();
 }
+function buildPoly(){
+  const notes = currentTuning().notes;
+  $("polyCard").style.display = (state.poly && notes) ? "" : "none";
+  if (!notes){ $("polyGrid").innerHTML=""; return; }
+  $("polyGrid").innerHTML = notes.map((note,i)=>
+    `<div class="polycell weak" id="poly${i}"><div class="pn">${notes.length-i}弦 ${midiName(note)}</div>`+
+    `<div class="pc">--</div><div class="pbar"><div class="pmark" style="left:50%"></div></div></div>`
+  ).reverse().join("");
+  state.polySmooth = notes.map(()=>null);
+}
 function buildStrings(){
   const notes = currentTuning().notes;
   const box = $("strings");
+  buildPoly();
   if (!notes){ box.innerHTML = `<p class="hint" style="margin:0">クロマチック：鳴らした音に一番近い音名を表示します。</p>`; return; }
   // 表示は高い弦（1弦）→低い弦の順
   box.innerHTML = notes.map((note,i)=>{
     const num = notes.length - i;
     return `<button data-i="${i}" class="${i===state.selectedString?"sel":""}">${midiName(note)}<small>${num}弦 ${midiToFreq(note,state.a4).toFixed(1)}Hz</small></button>`;
   }).reverse().join("");
+  buildPoly();
   box.querySelectorAll("button").forEach(b=>b.onclick=()=>{
     const i = parseInt(b.dataset.i,10);
     state.selectedString = (state.selectedString===i) ? -1 : i;
@@ -391,8 +457,13 @@ function loop(){
   state.raf = requestAnimationFrame(loop);
   // 高精度は重いので間引く（約15回/秒）、普通は毎フレーム寄り
   frame++;
-  if (state.mode==="precise" && frame%4!==0) return;
-  if (state.mode==="normal" && frame%2!==0) return;
+  if (state.poly){
+    if (state.mode==="precise" && frame%15!==0) return;
+    if (state.mode==="normal" && frame%8!==0) return;
+  } else {
+    if (state.mode==="precise" && frame%4!==0) return;
+    if (state.mode==="normal" && frame%2!==0) return;
+  }
   const buf = new Float32Array(state.analyser.fftSize);
   state.analyser.getFloatTimeDomainData(buf);
   const now = performance.now();
@@ -404,19 +475,30 @@ function loop(){
     const maxGain = state.sens==="high" ? 80 : 8;
     const gain = Math.min(maxGain, Math.max(1, 0.1/Math.max(level,1e-6)));
     if (gain > 1) for (let i=0;i<buf.length;i++) buf[i] *= gain;
-    res = state.mode==="precise"
-      ? detectPrecise(buf, state.ctx.sampleRate)
-      : detectNormal(buf, state.ctx.sampleRate);
+    const notes = currentTuning().notes;
+    if (state.poly && notes){
+      const use = state.mode==="precise" ? buf : buf.slice(0,8192);
+      res = { poly: detectPoly(use, state.ctx.sampleRate, notes, state.a4) };
+    } else {
+      res = state.mode==="precise"
+        ? detectPrecise(buf, state.ctx.sampleRate)
+        : detectNormal(buf, state.ctx.sampleRate);
+    }
   }
   $("level").style.width = Math.min(100, level*2000) + "%";
   $("levelText").textContent = level < 0.001 ? "小さい" : level < 0.01 ? "弱い" : "OK";
   $("diagText").textContent =
     `${state.ctx.state} / ${state.ctx.sampleRate}Hz / 入力 ${level.toFixed(4)}`;
+  if (res && res.poly){
+    state.lastSeen = now;
+    showPoly(res.poly);
+    return;
+  }
   if (!res || !(res.freq>20 && res.freq<2000)){
     if (now - state.lastSeen > 1200){
       $("status").textContent = level < 0.001
         ? "音が小さいです。スマホを楽器に近づけて"
-        : "音程を判定中… 1本だけ鳴らして";
+        : state.poly ? "全弦を一度に鳴らしてください" : "音程を判定中… 1本だけ鳴らして";
       $("freq").textContent="";
       document.querySelectorAll("#strings button").forEach(b=>b.classList.remove("near"));
     }
@@ -432,6 +514,34 @@ function loop(){
   show(freq);
 }
 
+function showPoly(results){
+  let okCount=0, heard=0;
+  const maxAmp = Math.max(...results.map(r=>r.amp));
+  results.forEach((r,i)=>{
+    const cell = $("poly"+i); if (!cell) return;
+    // 他弦の倍音だけ拾った弦を弱い扱いにする
+    const weak = r.amp < Math.max(0.003, maxAmp*0.3);
+    if (!weak){
+      heard++;
+      const prev = state.polySmooth[i];
+      state.polySmooth[i] = (prev===null || Math.abs(prev-r.cents)>25)
+        ? r.cents : prev*0.5 + r.cents*0.5;
+    }
+    const cents = state.polySmooth[i];
+    cell.className = "polycell" + (weak||cents===null ? " weak" : Math.abs(cents)<=5 ? " ok" : " off");
+    if (!weak && cents!==null && Math.abs(cents)<=5) okCount++;
+    cell.querySelector(".pc").textContent =
+      (weak||cents===null) ? "--" : (cents>=0?"+":"") + Math.round(cents) + "¢";
+    cell.querySelector(".pmark").style.left =
+      (50 + Math.max(-50,Math.min(50,cents||0))) + "%";
+  });
+  $("note").innerHTML = heard ? `${okCount}<small>/${results.length}弦</small>` : "--";
+  $("status").textContent = !heard ? "全弦を一度に鳴らしてください"
+    : okCount===results.length ? "✅ 全弦合っています"
+    : `${okCount}/${results.length}弦 合っています`;
+  $("status").style.color = okCount===results.length && heard ? "var(--accent)" : "";
+  $("freq").textContent = "";
+}
 function show(freq){
   const notes = currentTuning().notes;
   let targetMidi, targetLabel="";
@@ -495,6 +605,15 @@ function setSens(v){
   state.history=[];
 }
 document.querySelectorAll("#sensSeg button").forEach(b=>b.onclick=()=>setSens(b.dataset.sens));
+function setPoly(v){
+  state.poly=v; localStorage.setItem("tuner-poly", v?"1":"0");
+  document.querySelectorAll("#polySeg button").forEach(b=>
+    b.classList.toggle("on", (b.dataset.poly==="1")===v));
+  state.history=[]; buildPoly();
+  if (v && !currentTuning().notes)
+    $("status").textContent="全弦同時は楽器を選んでください（クロマチック不可）";
+}
+document.querySelectorAll("#polySeg button").forEach(b=>b.onclick=()=>setPoly(b.dataset.poly==="1"));
 $("inst").onchange = e=>{ state.inst=e.target.value; localStorage.setItem("tuner-inst",state.inst); buildTunings(); };
 $("tuning").onchange = e=>{ state.tuningIdx=parseInt(e.target.value,10); state.selectedString=-1; buildStrings(); };
 $("a4").onchange = e=>setA4(parseFloat(e.target.value)||440);
@@ -505,6 +624,7 @@ document.querySelectorAll("#a4chips button").forEach(b=>b.onclick=()=>setA4(pars
 buildInstruments();
 setMode(state.mode);
 setSens(state.sens);
+setPoly(state.poly);
 setA4(state.a4);
 }
 </script>
