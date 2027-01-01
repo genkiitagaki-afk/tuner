@@ -46,7 +46,7 @@
   #status{text-align:center; font-size:15px; font-weight:600; min-height:22px; color:var(--muted)}
   #freq{text-align:center; color:var(--faint); font-size:13.5px; min-height:19px;
     font-variant-numeric:tabular-nums; letter-spacing:.04em}
-  .meter{position:relative; height:64px; margin:16px 4px 2px; border-radius:10px;
+  .meter{position:relative; height:56px; margin:16px 4px 2px; border-radius:10px;
     background:
       linear-gradient(90deg, transparent calc(50% - 26px), rgba(62,207,122,.14) calc(50% - 26px),
         rgba(62,207,122,.14) calc(50% + 26px), transparent calc(50% + 26px)),
@@ -56,7 +56,7 @@
   .meter .track{display:none}
   .meter .center{position:absolute; left:50%; top:0; width:1px; height:100%;
     background:rgba(62,207,122,.65); transform:translateX(-.5px)}
-  #needle{position:absolute; top:22px; bottom:6px; left:50%; width:3px; border-radius:2px;
+  #needle{position:absolute; top:6px; bottom:6px; left:50%; width:3px; border-radius:2px;
     background:var(--accent); transform:translateX(-1.5px); transition:left .03s linear;
     box-shadow:0 0 10px rgba(245,158,76,.55)}
   .scale{display:flex; justify-content:space-between; color:var(--faint); font-size:11px;
@@ -107,12 +107,6 @@
   .polycell.ok{border-top-color:var(--green)} .polycell.ok .pc{color:var(--green)}
   .polycell.off{border-top-color:var(--warn)} .polycell.off .pc{color:var(--warn)}
   .polycell.weak{opacity:.42}
-  #leds{position:absolute;top:7px;left:10px;right:10px;display:flex;justify-content:space-between}
-  #leds i{width:7px;height:7px;border-radius:50%;background:#26272c;
-    box-shadow:inset 0 1px 2px rgba(0,0,0,.7);transition:all .05s}
-  #leds i.on{background:var(--warn);box-shadow:0 0 8px rgba(245,184,76,.85),0 0 2px rgba(245,184,76,.9)}
-  #leds i.on.center{background:var(--green);box-shadow:0 0 10px rgba(62,207,122,.95),0 0 3px rgba(62,207,122,1)}
-  #leds i.dim{background:#4a4234}
   #note.intune{color:var(--green);text-shadow:0 0 26px rgba(62,207,122,.35)}
   .polycell.ok{box-shadow:0 4px 10px rgba(0,0,0,.3),0 0 14px rgba(62,207,122,.16)}
   #err{color:var(--bad); font-size:14px; line-height:1.6; display:none}
@@ -121,7 +115,7 @@
 <body>
 <main>
   <h1>TUNER<span>.</span></h1>
-  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v8（画面にこの表示があれば新しい版です）</p>
+  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v9（画面にこの表示があれば新しい版です）</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -130,7 +124,7 @@
     <div style="height:7px;background:#141518;border:1px solid var(--line);border-radius:4px;margin:12px 4px 0;overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)"><div id="level" style="height:100%;width:0%;background:linear-gradient(90deg,var(--green) 55%,var(--warn) 82%,var(--bad));transition:width .05s"></div></div>
     <div class="scale"><span>入力レベル</span><span id="levelText"></span></div>
     <div id="diag" class="scale" style="margin-top:4px"><span>状態</span><span id="diagText">未開始</span></div>
-    <div class="meter"><div id="leds"></div><div class="track"></div><div class="center"></div><div id="needle"></div></div>
+    <div class="meter"><div class="track"></div><div class="center"></div><div id="needle"></div></div>
     <div class="scale"><span>-50¢ 低い</span><span>0</span><span>+50¢ 高い</span></div>
     <p id="err"></p>
     <button id="micBtn" class="bigbtn" style="margin-top:14px">マイク開始</button>
@@ -625,7 +619,6 @@ function show(freq){
     `${freq.toFixed(state.mode==="precise"?2:1)} Hz / 目標 ${targetFreq.toFixed(2)} Hz / ${cents>=0?"+":""}${cents.toFixed(state.mode==="precise"?1:0)} セント`;
   const clamped = Math.max(-50, Math.min(50, cents));
   $("needle").style.left = `calc(${50+clamped}% )`;
-  lightLeds(cents);
   $("note").classList.toggle("intune", abs<=5);
   $("needle").style.background = abs<=5 ? "var(--green)" : "var(--accent)";
 }
@@ -675,15 +668,6 @@ $("a4minus").onclick = ()=>setA4(state.a4-1);
 $("a4plus").onclick = ()=>setA4(state.a4+1);
 document.querySelectorAll("#a4chips button").forEach(b=>b.onclick=()=>setA4(parseFloat(b.dataset.a4)));
 
-$("leds").innerHTML = Array.from({length:21},(_,i)=>
-  `<i class="${i===10?"center":""}"></i>`).join("");
-function lightLeds(cents){
-  const idx = Math.round((Math.max(-50,Math.min(50,cents))+50)/100*20);
-  document.querySelectorAll("#leds i").forEach((el,i)=>{
-    el.classList.toggle("on", i===idx);
-    el.classList.toggle("dim", Math.abs(i-idx)===1);
-  });
-}
 buildInstruments();
 setMode(state.mode);
 setSens(state.sens);
