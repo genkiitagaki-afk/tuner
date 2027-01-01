@@ -64,7 +64,7 @@
 <body>
 <main>
   <h1>🎸 チューナー</h1>
-  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。</p>
+  <p class="sub">スマホのマイクで音程を測ります。音声は端末内だけで処理され、送信されません。<br>版：v4・高感度（画面にこの表示があれば新しい版です）</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -72,6 +72,7 @@
     <div id="freq"></div>
     <div style="height:8px;background:var(--card2);border-radius:4px;margin:10px 4px 0;overflow:hidden"><div id="level" style="height:100%;width:0%;background:var(--accent);transition:width .08s"></div></div>
     <div class="scale"><span>入力レベル</span><span id="levelText"></span></div>
+    <div id="diag" class="scale" style="margin-top:4px"><span>状態</span><span id="diagText">未開始</span></div>
     <div class="meter"><div class="track"></div><div class="center"></div><div id="needle"></div></div>
     <div class="scale"><span>-50¢ 低い</span><span>0</span><span>+50¢ 高い</span></div>
     <p id="err"></p>
@@ -85,6 +86,11 @@
       <button data-mode="normal">普通<br><small>反応が速い</small></button>
     </div>
     <p class="hint">高精度はベースの低弦など低い音でも安定しますが、表示は少しゆっくりです。普通は反応が速い代わり、低音や倍音でブレることがあります。</p>
+    <label style="margin-top:14px">入力感度</label>
+    <div class="seg" id="sensSeg">
+      <button data-sens="high" class="on">高感度<br><small>小さい音でも反応</small></button>
+      <button data-sens="normal">標準<br><small>うるさい場所向け</small></button>
+    </div>
   </section>
 
   <section class="card">
@@ -195,7 +201,7 @@ function parabolic(y0,y1,y2){
 
 /* 普通モード: 自己相関 */
 function detectNormal(buf, sr){
-  if (rms(buf) < 0.004) return null;
+  if (rms(buf) < 0.002) return null;
   const minTau = Math.floor(sr/1200), maxTau = Math.min(buf.length-2, Math.ceil(sr/25));
   let bestTau=-1, bestVal=0;
   // 正規化自己相関（重なり区間のエネルギーで正規化し、低音でも小さいtauに偏らない）
@@ -221,7 +227,7 @@ function detectNormal(buf, sr){
 
 /* 高精度モード: YIN（2倍デシメーションして低音でも軽く） */
 function detectPrecise(input, sr){
-  if (rms(input) < 0.003) return null;
+  if (rms(input) < 0.002) return null;
   const half = Math.floor(input.length/2);
   const buf = new Float32Array(half);
   for(let i=0;i<half;i++) buf[i]=(input[2*i]+input[2*i+1])*0.5;
@@ -269,6 +275,7 @@ if (typeof document !== "undefined"){
 const $ = id => document.getElementById(id);
 const state = {
   mode: localStorage.getItem("tuner-mode") || "precise",
+  sens: localStorage.getItem("tuner-sens") || "high",
   a4: parseFloat(localStorage.getItem("tuner-a4")) || 440,
   inst: localStorage.getItem("tuner-inst") || "guitar6",
   tuningIdx: 0, selectedString: -1, // -1 = 自動
@@ -325,26 +332,47 @@ function setA4(v){
 
 async function startMic(){
   $("err").style.display="none";
+  // iOS Safari対策: AudioContextの生成とresumeは、タップの直後（awaitの前）に
+  // 同期的に行う。マイク許可を待った後に作ると、音声処理が止まったまま
+  // (suspended)になり、マイク入力が無音として届くことがある。
+  state.ctx = state.ctx || new (window.AudioContext||window.webkitAudioContext)();
+  const resumePromise = state.ctx.resume().catch(()=>{});
+  // 無音バッファを一度流して、iOSの音声出力をアンロックする
+  try{
+    const buf = state.ctx.createBuffer(1, 1, state.ctx.sampleRate);
+    const unlock = state.ctx.createBufferSource();
+    unlock.buffer = buf; unlock.connect(state.ctx.destination); unlock.start(0);
+  }catch(e){}
   try{
     state.stream = await navigator.mediaDevices.getUserMedia({
-      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:true }
+      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
     });
   }catch(e){
-    $("err").textContent = "マイクを使えませんでした。ブラウザのマイク許可を確認してください。（HTTPSで開いている必要があります）";
-    $("err").style.display="block";
-    return;
+    // 制約付きで失敗したら、素のマイク要求でもう一度だけ試す
+    try{
+      state.stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+    }catch(e2){
+      $("err").textContent = "マイクを使えませんでした。ブラウザのマイク許可を確認してください。（HTTPSで開いている必要があります）";
+      $("err").style.display="block";
+      $("diagText").textContent = "マイク許可エラー";
+      return;
+    }
   }
-  state.ctx = state.ctx || new (window.AudioContext||window.webkitAudioContext)();
-  await state.ctx.resume();
+  await resumePromise;
+  if (state.ctx.state !== "running") await state.ctx.resume().catch(()=>{});
   const src = state.ctx.createMediaStreamSource(state.stream);
   state.analyser = state.ctx.createAnalyser();
   state.analyser.fftSize = state.mode==="precise" ? 16384 : 8192;
+  state.analyser.smoothingTimeConstant = 0;
   src.connect(state.analyser);
   const mute = state.ctx.createGain(); mute.gain.value = 0;
   state.analyser.connect(mute); mute.connect(state.ctx.destination);
   state.running = true; state.history=[];
   $("micBtn").textContent="⏹ 停止"; $("micBtn").classList.add("stop");
-  $("status").textContent="弦をはじいてください";
+  $("status").textContent = state.ctx.state === "running"
+    ? "弦をはじいてください"
+    : "音声処理が止まっています。停止して、もう一度マイク開始を押してください";
+  $("diagText").textContent = `${state.ctx.state} / ${state.ctx.sampleRate}Hz`;
   if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(()=>{});
   loop();
 }
@@ -353,6 +381,7 @@ function stopMic(){
   if (state.stream) state.stream.getTracks().forEach(t=>t.stop());
   $("micBtn").textContent="🎤 マイク開始"; $("micBtn").classList.remove("stop");
   $("status").textContent="停止中"; $("note").innerHTML="--"; $("freq").textContent="";
+  $("level").style.width="0%"; $("levelText").textContent=""; $("diagText").textContent="停止中";
   $("needle").style.left="50%";
 }
 
@@ -366,17 +395,27 @@ function loop(){
   if (state.mode==="normal" && frame%2!==0) return;
   const buf = new Float32Array(state.analyser.fftSize);
   state.analyser.getFloatTimeDomainData(buf);
-  const res = state.mode==="precise"
-    ? detectPrecise(buf, state.ctx.sampleRate)
-    : detectNormal(buf, state.ctx.sampleRate);
   const now = performance.now();
-  const level = rms(buf);
-  $("level").style.width = Math.min(100, level*400) + "%";
-  $("levelText").textContent = level < 0.003 ? "小さい" : level < 0.02 ? "弱い" : "OK";
+  const level = rms(buf); // 生の入力レベル
+  // 小さい音でも反応するよう自動増幅（高感度は最大80倍、標準は8倍まで）
+  const gate = state.sens==="high" ? 0.0008 : 0.002;
+  let res = null;
+  if (level >= gate){
+    const maxGain = state.sens==="high" ? 80 : 8;
+    const gain = Math.min(maxGain, Math.max(1, 0.1/Math.max(level,1e-6)));
+    if (gain > 1) for (let i=0;i<buf.length;i++) buf[i] *= gain;
+    res = state.mode==="precise"
+      ? detectPrecise(buf, state.ctx.sampleRate)
+      : detectNormal(buf, state.ctx.sampleRate);
+  }
+  $("level").style.width = Math.min(100, level*2000) + "%";
+  $("levelText").textContent = level < 0.001 ? "小さい" : level < 0.01 ? "弱い" : "OK";
+  $("diagText").textContent =
+    `${state.ctx.state} / ${state.ctx.sampleRate}Hz / 入力 ${level.toFixed(4)}`;
   if (!res || !(res.freq>20 && res.freq<2000)){
     if (now - state.lastSeen > 1200){
-      $("status").textContent = level < 0.003
-        ? "音が小さいです。スマホを楽器に近づけて強めにはじいて"
+      $("status").textContent = level < 0.001
+        ? "音が小さいです。スマホを楽器に近づけて"
         : "音程を判定中… 1本だけ鳴らして";
       $("freq").textContent="";
       document.querySelectorAll("#strings button").forEach(b=>b.classList.remove("near"));
@@ -450,6 +489,12 @@ $("refBtn").onclick = async ()=>{
 
 $("micBtn").onclick = ()=> state.running ? stopMic() : startMic();
 document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+function setSens(v){
+  state.sens=v; localStorage.setItem("tuner-sens",v);
+  document.querySelectorAll("#sensSeg button").forEach(b=>b.classList.toggle("on", b.dataset.sens===v));
+  state.history=[];
+}
+document.querySelectorAll("#sensSeg button").forEach(b=>b.onclick=()=>setSens(b.dataset.sens));
 $("inst").onchange = e=>{ state.inst=e.target.value; localStorage.setItem("tuner-inst",state.inst); buildTunings(); };
 $("tuning").onchange = e=>{ state.tuningIdx=parseInt(e.target.value,10); state.selectedString=-1; buildStrings(); };
 $("a4").onchange = e=>setA4(parseFloat(e.target.value)||440);
@@ -459,6 +504,7 @@ document.querySelectorAll("#a4chips button").forEach(b=>b.onclick=()=>setA4(pars
 
 buildInstruments();
 setMode(state.mode);
+setSens(state.sens);
 setA4(state.a4);
 }
 </script>
