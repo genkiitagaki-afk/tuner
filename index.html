@@ -122,7 +122,7 @@
 <body>
 <main>
   <h1>TUNER<span>.</span></h1>
-  <p class="sub">版：v13</p>
+  <p class="sub">版：v14</p>
 
   <section class="card">
     <div id="note">--</div>
@@ -505,7 +505,7 @@ async function startMic(){
   }catch(e){}
   try{
     state.stream = await navigator.mediaDevices.getUserMedia({
-      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:true }
     });
   }catch(e){
     // 制約付きで失敗したら、素のマイク要求でもう一度だけ試す
@@ -520,7 +520,10 @@ async function startMic(){
   }
   await resumePromise;
   if (state.ctx.state !== "running") await state.ctx.resume().catch(()=>{});
+  if (state.srcNode) { try{state.srcNode.disconnect()}catch(e){} }
+  if (state.analyser) { try{state.analyser.disconnect()}catch(e){} }
   const src = state.ctx.createMediaStreamSource(state.stream);
+  state.srcNode = src;
   state.analyser = state.ctx.createAnalyser();
   state.analyser.fftSize = (state.mode==="precise"||state.poly) ? 8192 : 4096;
   state.analyser.smoothingTimeConstant = 0;
@@ -528,17 +531,19 @@ async function startMic(){
   const mute = state.ctx.createGain(); mute.gain.value = 0;
   state.analyser.connect(mute); mute.connect(state.ctx.destination);
   state.running = true; state.history=[];
+  const myLoop = (state.loopId = (state.loopId||0)+1);
   $("micBtn").textContent="停止"; $("micBtn").classList.add("stop");
   $("status").textContent = state.ctx.state === "running"
     ? "弦をはじいてください"
     : "音声処理が止まっています。停止して、もう一度マイク開始を押してください";
   $("diagText").textContent = `${state.ctx.state} / ${state.ctx.sampleRate}Hz`;
   if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(()=>{});
-  loop();
+  loop(myLoop);
 }
 function stopMic(){
   state.running=false; cancelAnimationFrame(state.raf);
   if (state.stream) state.stream.getTracks().forEach(t=>t.stop());
+  if (state.srcNode) { try{state.srcNode.disconnect()}catch(e){} state.srcNode=null; }
   $("micBtn").textContent="マイク開始"; $("micBtn").classList.remove("stop");
   $("status").textContent="停止中"; $("note").innerHTML="--"; $("freq").textContent="";
   $("level").style.width="0%"; $("levelText").textContent=""; $("diagText").textContent="停止中";
@@ -546,9 +551,9 @@ function stopMic(){
 }
 
 let frame=0;
-function loop(){
-  if (!state.running) return;
-  state.raf = requestAnimationFrame(loop);
+function loop(myLoop){
+  if (!state.running || myLoop !== state.loopId) return;
+  state.raf = requestAnimationFrame(()=>loop(myLoop));
   // 高精度は重いので間引く（約15回/秒）、普通は毎フレーム寄り
   frame++;
   if (state.poly){
@@ -560,7 +565,7 @@ function loop(){
   const now = performance.now();
   const level = rms(buf); // 生の入力レベル
   // 小さい音でも反応するよう自動増幅（高感度は最大80倍、標準は8倍まで）
-  const gate = state.sens==="high" ? 0.0008 : 0.002;
+  const gate = state.sens==="high" ? 0.0004 : 0.0015;
   let res = null;
   if (level >= gate){
     const maxGain = state.sens==="high" ? 80 : 8;
@@ -577,7 +582,7 @@ function loop(){
     }
   }
   $("level").style.width = Math.min(100, level*2000) + "%";
-  $("levelText").textContent = level < 0.001 ? "小さい" : level < 0.01 ? "弱い" : "OK";
+  $("levelText").textContent = level < 0.0005 ? "小さい" : level < 0.005 ? "弱い" : "OK";
   $("diagText").textContent =
     `${state.ctx.state} / ${state.ctx.sampleRate}Hz / 入力 ${level.toFixed(4)}`;
   if (res && res.poly){
@@ -587,7 +592,7 @@ function loop(){
   }
   if (!res || !(res.freq>20 && res.freq<2000)){
     if (now - state.lastSeen > 1200){
-      $("status").textContent = level < 0.001
+      $("status").textContent = level < 0.0005
         ? "音が小さいです。スマホを楽器に近づけて"
         : state.poly ? "全弦を一度に鳴らしてください" : "音程を判定中… 1本だけ鳴らして";
       $("freq").textContent="";
